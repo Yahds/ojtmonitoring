@@ -1,12 +1,24 @@
 const express = require('express');
-const { fetchAdviser, fetchAdvisersByDepartment, insertAdviser } = require('../db');
+const { fetchAdviser, fetchAdvisersByDepartment, insertAdviser, fetchDepartmentOverview, fetchDepartmentName } = require('../db');
 const { requireRole } = require('../middleware/auth');
 const { audit } = require('../lib/audit');  
 
 const router = express.Router();
 
-router.get("/admin", requireRole('dept_head'), (req, res) => {
-    res.render('ojt-admin/index', { title: 'Overview' });
+router.get('/admin', requireRole('dept_head'), async (req, res, next) => {
+    try {
+        const head = await fetchAdviser(req.session.adviserID);
+        const advisers = await fetchDepartmentOverview(head.departmentid);
+        const total = key => advisers.reduce((sum, adviser) => sum + adviser[key], 0);
+        res.render('pages/admin-overview', {
+            title: 'Overview',
+            department: await fetchDepartmentName(head.departmentid),
+            advisers,
+            totals: { choosing: total('choosing'), waiting: total('waiting'), deployed: total('deployed'), finished: total('finished'), toReview: total('toReview') },
+        });
+    } catch (error) {
+        next(error);
+    }
 });
 
 router.get("/admin/advisers", requireRole('dept_head'), async (req, res, next) => {
