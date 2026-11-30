@@ -41,6 +41,8 @@ describe('route smoke tests', () => {
         ['get', '/adviser/admin'],
         ['get', '/adviser/admin/advisers'],
         ['post', '/adviser/admin/advisers'],
+        ['get', '/adviser/admin/advisers/1/move'],
+        ['post', '/adviser/admin/advisers/1/move'],
         ['get', '/adviser/interns'],
         ['post', '/adviser/interns'],
         ['get', '/adviser/interns/import'],

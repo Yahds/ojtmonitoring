@@ -1,0 +1,53 @@
+extends ../layouts/main
+
+block content
+  p.crumb #[a(href='/adviser/admin') Overview] / Move interns
+  h1.page-title Move interns from #{from.adviserName}
+  p.muted For example when an adviser goes on leave. Their records move with them. Finished and withdrawn interns stay.
+
+  if interns.length === 0
+    section.card
+      .empty
+        b No interns to move
+        | #{from.adviserName} has no interns who are still doing their OJT.
+  else
+    form(action=`/adviser/admin/advisers/${from.adviserID}/move` method='POST')
+      input(type='hidden' name='csrf_token' value=csrfToken)
+      section.card
+        .card-head
+          h2 Interns #[span.sub #{interns.length} still doing their OJT]
+        if errors.internIds
+          p.card-pad
+            span.error#internIds-error= errors.internIds
+        .table-wrap
+          table
+            thead
+              tr
+                th
+                  input(type='checkbox' data-select-all aria-label='Select all interns')
+                th(scope='col') Name
+                th(scope='col') Section
+                th(scope='col') Status
+            tbody
+              each intern in interns
+                - const internStatus = statusOf('intern', intern.status)
+                tr
+                  td
+                    input(type='checkbox' name='internIds' value=intern.internid checked=values.internIds.includes(String(intern.internid)) aria-label=`Select ${intern.studentName}` aria-describedby=(errors.internIds ? 'internIds-error' : undefined))
+                  td= intern.studentName
+                  td= intern.classcode
+                  td
+                    span.tag(class=internStatus.tag)= internStatus.label
+      section.card.card-pad
+        .field
+          label(for='toAdviser') Move to
+          select.input#toAdviser(name='toAdviser' required aria-invalid=(errors.toAdviser ? 'true' : undefined) aria-describedby=(errors.toAdviser ? 'toAdviser-error' : undefined))
+            option(value='') Select an adviser
+            each adviser in targets
+              option(value=adviser.adviserID selected=String(adviser.adviserID) === values.toAdviser) #{adviser.adviserName} · #{adviser.choosing + adviser.waiting + adviser.deployed} interns now
+          if errors.toAdviser
+            span.error#toAdviser-error= errors.toAdviser
+        .btn-row
+          button.btn.btn-create(type='submit') Move interns
+          a.btn.btn-outline(href='/adviser/admin') Cancel
+    script(src='/assets/js/select-all.js' defer)

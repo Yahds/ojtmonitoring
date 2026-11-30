@@ -32,6 +32,8 @@ block content
             th(scope='col') Deployed
             th(scope='col') Finished
             th(scope='col') To review
+            th(scope='col')
+              span.sr-only Actions
         tbody
           each adviser in advisers
             tr
@@ -48,3 +50,6 @@ block content
                   span.tag.tag-warn= adviser.toReview
                 else
                   = adviser.toReview
+              td
+                if adviser.choosing + adviser.waiting + adviser.deployed > 0
+                  a.btn.btn-outline.btn-sm(href=`/adviser/admin/advisers/${adviser.adviserID}/move` aria-label=`Move interns from ${adviser.adviserName}`) Move interns

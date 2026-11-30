@@ -36,4 +36,36 @@ async function fetchDepartmentName(departmentID) {
     return row ? row.name : '';
 }
 
-module.exports = { fetchDepartmentOverview, fetchDepartmentName };
+// interns still doing their OJT can move; finished and withdrawn ones stay with the adviser who had them
+const MOVABLE = ['ENROLLED', 'PENDING', 'ACTIVE'];
+
+// only advisers in the dept head's own department
+async function fetchDepartmentAdviser(adviserID, departmentID) {
+    const [[row]] = await pool.query(
+        'SELECT adviserID, adviserName, role FROM advisers WHERE adviserID = ? AND departmentid = ?',
+        [adviserID, departmentID]
+    );
+    return row || null;
+}
+
+async function fetchMovableInterns(adviserID) {
+    const [rows] = await pool.query(
+        `SELECT i.internid, i.status, s.studentID, s.studentName, s.classcode
+         FROM interns i JOIN students s ON s.studentID = i.studentid
+         WHERE i.adviserid = ? AND i.status IN (?)
+         ORDER BY s.classcode, s.studentName`,
+        [adviserID, MOVABLE]
+    );
+    return rows;
+}
+
+// one UPDATE is all or none by itself; interns that are no longer movable are skipped
+async function moveInterns(internIDs, fromAdviserID, toAdviserID) {
+    const [result] = await pool.query(
+        'UPDATE interns SET adviserid = ? WHERE internid IN (?) AND adviserid = ? AND status IN (?)',
+        [toAdviserID, internIDs, fromAdviserID, MOVABLE]
+    );
+    return result.affectedRows;
+}
+
+module.exports = { fetchDepartmentOverview, fetchDepartmentName, fetchDepartmentAdviser, fetchMovableInterns, moveInterns };

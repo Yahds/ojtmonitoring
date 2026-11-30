@@ -1,5 +1,8 @@
 const express = require('express');
-const { fetchAdviser, fetchAdvisersByDepartment, insertAdviser, fetchDepartmentOverview, fetchDepartmentName } = require('../db');
+const {
+    fetchAdviser, fetchAdvisersByDepartment, insertAdviser, fetchDepartmentOverview, fetchDepartmentName,
+    fetchDepartmentAdviser, fetchMovableInterns, moveInterns,
+} = require('../db');
 const { requireRole } = require('../middleware/auth');
 const { audit } = require('../lib/audit');  
 
@@ -63,6 +66,62 @@ router.post('/admin/advisers', requireRole('dept_head'), async (req, res, next) 
         if (error.code === 'ER_DUP_ENTRY') {
             return showAddForm(res, 400, { name, email }, { email: 'That email is already used by another account.' });
         }
+        next(error);
+    }
+});
+
+async function showMovePage(req, res, next, status, values, errors) {
+    const head = await fetchAdviser(req.session.adviserID);
+    const from = await fetchDepartmentAdviser(req.params.adviserId, head.departmentid);
+    if (!from) {
+        return next();
+    }
+    const advisers = await fetchDepartmentOverview(head.departmentid);
+    res.status(status).render('pages/admin-move-interns', {
+        title: 'Move interns',
+        from,
+        interns: await fetchMovableInterns(from.adviserID),
+        targets: advisers.filter(adviser => adviser.adviserID !== from.adviserID),
+        values,
+        errors,
+    });
+}
+
+router.get('/admin/advisers/:adviserId/move', requireRole('dept_head'), async (req, res, next) => {
+    try {
+        await showMovePage(req, res, next, 200, { internIds: [], toAdviser: '' }, {});
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.post('/admin/advisers/:adviserId/move', requireRole('dept_head'), async (req, res, next) => {
+    const internIds = [].concat(req.body.internIds || []).filter(id => /^\d+$/.test(id));
+    const toAdviser = typeof req.body.toAdviser === 'string' ? req.body.toAdviser : '';
+    const values = { internIds, toAdviser };
+    try {
+        const head = await fetchAdviser(req.session.adviserID);
+        const from = await fetchDepartmentAdviser(req.params.adviserId, head.departmentid);
+        if (!from) {
+            return next();
+        }
+        const to = /^\d+$/.test(toAdviser) ? await fetchDepartmentAdviser(toAdviser, head.departmentid) : null;
+        const errors = {};
+        if (internIds.length === 0) {
+            errors.internIds = 'Select at least one intern.';
+        }
+        if (!to || to.adviserID === from.adviserID) {
+            errors.toAdviser = 'Choose the adviser who takes over these interns.';
+        }
+        if (Object.keys(errors).length > 0) {
+            return await showMovePage(req, res, next, 400, values, errors);
+        }
+
+        const moved = await moveInterns(internIds.map(Number), from.adviserID, to.adviserID);
+        await audit(req, 'interns_moved', `${moved} from adviser ${from.adviserID} to ${to.adviserID}`);
+        req.flash('success', `Moved ${moved} ${moved === 1 ? 'intern' : 'interns'} to ${to.adviserName}.`);
+        res.redirect('/adviser/admin');
+    } catch (error) {
         next(error);
     }
 });
