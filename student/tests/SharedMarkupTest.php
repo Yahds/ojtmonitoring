@@ -65,7 +65,19 @@ class SharedMarkupTest extends TestCase
 
     public static function offSiteActions(): array
     {
-        return [['https://evil.example/undo'], ['//evil.example/undo'], ['/\evil.example/undo'], ["/\t/evil.example/undo"], ["/\n/evil.example/undo"],['javascript:alert(1)'], ['']];
+        return [['https://evil.example/undo'], ['//evil.example/undo'], ['/\evil.example/undo'], ["/\t/evil.example/undo"], ["/\n/evil.example/undo"], ["/undo\n"], ['javascript:alert(1)'], ['']];
+    }
+
+    public static function onSiteActions(): array
+    {
+        return [['/adviser/reviews/12/undo'], ['/student/journals/undo?id=3']];
+    }
+
+    #[DataProvider('onSiteActions')]
+    public function testTheToastAcceptsAnUndoActionOnThisSite(string $action): void
+    {
+        $_SESSION['csrf_token'] = 'test-token';
+        $this->assertStringContainsString('action="' . e($action) . '"', toast('Approved.', ['action' => $action, 'id' => 12]));
     }
 
     #[DataProvider('offSiteActions')]

@@ -32,8 +32,12 @@ test('the toast with Undo matches the shared markup', () => {
     expect(render("+toast('Approved Week 8 report.', { action: '/undo', id: 12 })", { csrfToken: 'test-token' })).toBe(contract('toast-undo'));
 });
 
-test.each(['https://evil.example/undo', '//evil.example/undo', '/\\evil.example/undo', '/\t/evil.example/undo', '/\n/evil.example/undo','javascript:alert(1)', ''])('the toast refuses the Undo action %s', (action) => {
+test.each(['https://evil.example/undo', '//evil.example/undo', '/\\evil.example/undo', '/\t/evil.example/undo', '/\n/evil.example/undo', '/undo\n', 'javascript:alert(1)', ''])('the toast refuses the Undo action %s', (action) => {
     expect(() => render(`+toast('Approved.', { action: ${JSON.stringify(action)}, id: 12 })`, { csrfToken: 'test-token' })).toThrow('path on this site');
+});
+
+test.each(['/adviser/reviews/12/undo', '/student/journals/undo?id=3'])('the toast accepts the Undo action %s', (action) => {
+    expect(render(`+toast('Approved.', { action: ${JSON.stringify(action)}, id: 12 })`, { csrfToken: 'test-token' })).toContain(`action="${action}"`);
 });
 
 test('the toast escapes its text the same way as the student app', () => {
