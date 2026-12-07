@@ -5,7 +5,7 @@ const MAX_FAILED_LOGINS = 5;
 
 async function authenticateAdviser(adviserEmail, password) {
     const [rows] = await pool.query(
-        "SELECT adviserID, adviserEmail, adviserName, password, role, must_change_password, locked_until > NOW() AS isLocked FROM advisers WHERE adviserEmail = ?",
+        "SELECT adviserID, adviserEmail, adviserName, password, role, must_change_password, locked_until > NOW() AS isLocked, deactivated_on IS NOT NULL AS isDeactivated FROM advisers WHERE adviserEmail = ?",
         [adviserEmail]
     );
     const adviser = rows[0];
@@ -51,8 +51,12 @@ async function fetchAdviser(adviserID) {
 }
 
 async function fetchAdvisersByDepartment(departmentid) {
-    const [rows] = await pool.query("SELECT adviserID, adviserName, adviserEmail FROM advisers WHERE departmentid = ? AND role = 'adviser' ORDER BY adviserName", [departmentid]);
-    return rows; 
+    const [rows] = await pool.query(
+        `SELECT adviserID, adviserName, adviserEmail, DATE_FORMAT(deactivated_on, '%b %e, %Y') AS deactivatedOn
+         FROM advisers WHERE departmentid = ? AND role = 'adviser' ORDER BY adviserName`,
+        [departmentid]
+    );
+    return rows;
 }
 
 async function insertAdviser(name, email, password, departmentid){
@@ -62,13 +66,18 @@ async function insertAdviser(name, email, password, departmentid){
 }
 
 async function findAdviserByEmail(adviserEmail) {
-    const [rows] = await pool.query("SELECT adviserID, adviserName, role FROM advisers WHERE adviserEmail = ?", [adviserEmail]);
+    const [rows] = await pool.query("SELECT adviserID, adviserName, role, deactivated_on IS NOT NULL AS isDeactivated FROM advisers WHERE adviserEmail = ?", [adviserEmail]);
     return rows[0] || null;
 }
 
 // signs the adviser out on every other device, after a password change
 async function endOtherSessions(adviserID, keepSessionID) {
     await pool.query("DELETE FROM sessions WHERE session_id <> ? AND JSON_EXTRACT(data, '$.adviserID') = ?", [keepSessionID, adviserID]);
+}
+
+// signs the adviser out on every device, after they are deactivated
+async function endAllSessions(adviserID) {
+    await pool.query("DELETE FROM sessions WHERE JSON_EXTRACT(data, '$.adviserID') = ?", [adviserID]);
 }
 
 async function fetchWeeklyDueDays(adviserID) {
@@ -118,4 +127,5 @@ module.exports = {
     changeAdviserPassword,
     findAdviserByEmail,
     endOtherSessions,
+    endAllSessions,
 };

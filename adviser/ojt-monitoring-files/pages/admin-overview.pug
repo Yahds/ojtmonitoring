@@ -1,0 +1,55 @@
+extends ../layouts/main
+
+block content
+  h1.page-title Overview
+  p.muted #{department} · #{advisers.length} #{advisers.length === 1 ? 'adviser' : 'advisers'}
+
+  section.stats3(aria-label='Department totals')
+    .tile
+      span.num= totals.choosing + totals.waiting
+      span.k Not deployed yet
+      span.hint #{totals.choosing} choosing a company · #{totals.waiting} waiting for deployment
+    .tile
+      span.num= totals.deployed
+      span.k Deployed
+      span.hint #{totals.finished} finished
+    .tile
+      span.num= totals.toReview
+      span.k Waiting for review
+      span.hint Across all advisers
+
+  section.card
+    .card-head
+      h2 Advisers #[span.sub interns by status]
+      a.btn.btn-outline.btn-sm(href='/adviser/admin/advisers') Manage advisers
+    .table-wrap
+      table.list-table
+        thead
+          tr
+            th(scope='col') Adviser
+            th(scope='col') Choosing
+            th(scope='col') Waiting
+            th(scope='col') Deployed
+            th(scope='col') Finished
+            th(scope='col') To review
+            th(scope='col')
+              span.sr-only Actions
+        tbody
+          each adviser in advisers
+            tr
+              td.who
+                b= adviser.adviserName
+                if adviser.role === 'dept_head'
+                  span Dept head
+              td= adviser.choosing
+              td= adviser.waiting
+              td= adviser.deployed
+              td= adviser.finished
+              td
+                if adviser.toReview >= 10
+                  span.tag.tag-warn= adviser.toReview
+                else
+                  = adviser.toReview
+              td
+                if adviser.choosing + adviser.waiting + adviser.deployed > 0
+                  a.btn.btn-outline.btn-sm(href=`/adviser/admin/advisers/${adviser.adviserID}/move` aria-label=`Move interns from ${adviser.adviserName}`) Move interns
