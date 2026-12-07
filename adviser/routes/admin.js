@@ -1,7 +1,7 @@
 const express = require('express');
 const {
     fetchAdviser, fetchAdvisersByDepartment, insertAdviser, fetchDepartmentOverview, fetchDepartmentName,
-    fetchDepartmentAdviser, fetchMovableInterns, moveInterns,
+    fetchDepartmentAdviser, fetchMovableInterns, moveInterns, deactivateAdviser, reactivateAdviser, endAllSessions,
 } = require('../db');
 const { requireRole } = require('../middleware/auth');
 const { audit } = require('../lib/audit');  
@@ -110,7 +110,7 @@ router.post('/admin/advisers/:adviserId/move', requireRole('dept_head'), async (
         if (internIds.length === 0) {
             errors.internIds = 'Select at least one intern.';
         }
-        if (!to || to.adviserID === from.adviserID) {
+        if (!to || to.isDeactivated || to.adviserID === from.adviserID) {
             errors.toAdviser = 'Choose the adviser who takes over these interns.';
         }
         if (Object.keys(errors).length > 0) {
@@ -121,6 +121,78 @@ router.post('/admin/advisers/:adviserId/move', requireRole('dept_head'), async (
         await audit(req, 'interns_moved', `${moved} from adviser ${from.adviserID} to ${to.adviserID}`);
         req.flash('success', `Moved ${moved} ${moved === 1 ? 'intern' : 'interns'} to ${to.adviserName}.`);
         res.redirect('/adviser/admin');
+    } catch (error) {
+        next(error);
+    }
+});
+
+// only plain advisers in the dept head's department; a dept head can't be deactivated here, so neither can you
+async function findAdviserToDeactivate(req) {
+    const head = await fetchAdviser(req.session.adviserID);
+    const adviser = await fetchDepartmentAdviser(req.params.adviserId, head.departmentid);
+    if (!adviser || adviser.role !== 'adviser') {
+        return null;
+    }
+    return { head, adviser };
+}
+
+async function showDeactivatePage(res, status, adviser) {
+    res.status(status).render('pages/admin-deactivate', {
+        title: `Deactivate ${adviser.adviserName}`,
+        adviser,
+        internsInOjt: (await fetchMovableInterns(adviser.adviserID)).length,
+    });
+}
+
+router.get('/admin/advisers/:adviserId/deactivate', requireRole('dept_head'), async (req, res, next) => {
+    try {
+        const found = await findAdviserToDeactivate(req);
+        if (!found) {
+            return next();
+        }
+        if (found.adviser.isDeactivated) {
+            return res.redirect('/adviser/admin/advisers');
+        }
+        await showDeactivatePage(res, 200, found.adviser);
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.post('/admin/advisers/:adviserId/deactivate', requireRole('dept_head'), async (req, res, next) => {
+    try {
+        const found = await findAdviserToDeactivate(req);
+        if (!found) {
+            return next();
+        }
+        const { head, adviser } = found;
+        if (!(await deactivateAdviser(adviser.adviserID, head.departmentid))) {
+            if (adviser.isDeactivated) {
+                return res.redirect('/adviser/admin/advisers');
+            }
+            return await showDeactivatePage(res, 409, adviser);
+        }
+        await endAllSessions(adviser.adviserID);
+        await audit(req, 'adviser_deactivated', String(adviser.adviserID));
+        req.flash('success', `${adviser.adviserName} is deactivated and can't sign in anymore.`);
+        res.redirect('/adviser/admin/advisers');
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.post('/admin/advisers/:adviserId/reactivate', requireRole('dept_head'), async (req, res, next) => {
+    try {
+        const found = await findAdviserToDeactivate(req);
+        if (!found) {
+            return next();
+        }
+        const { head, adviser } = found;
+        if (await reactivateAdviser(adviser.adviserID, head.departmentid)) {
+            await audit(req, 'adviser_reactivated', String(adviser.adviserID));
+            req.flash('success', `${adviser.adviserName} can sign in again.`);
+        }
+        res.redirect('/adviser/admin/advisers');
     } catch (error) {
         next(error);
     }

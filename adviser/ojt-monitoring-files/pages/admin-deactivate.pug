@@ -1,0 +1,19 @@
+extends ../layouts/main
+
+block content
+  p.crumb #[a(href='/adviser/admin/advisers') Advisers] / Deactivate
+  h1.page-title Deactivate #{adviser.adviserName}?
+
+  section.card.card-pad
+    if internsInOjt > 0
+      p #{adviser.adviserName} still has #{internsInOjt} #{internsInOjt === 1 ? 'intern' : 'interns'} doing their OJT. Move them to another adviser first.
+      .btn-row
+        a.btn.btn-create(href=`/adviser/admin/advisers/${adviser.adviserID}/move`) Move interns
+        a.btn.btn-outline(href='/adviser/admin/advisers') Cancel
+    else
+      p #{adviser.adviserName} will be signed out and won't be able to sign in. The records of their past interns stay.
+      form(action=`/adviser/admin/advisers/${adviser.adviserID}/deactivate` method='POST')
+        input(type='hidden' name='csrf_token' value=csrfToken)
+        .btn-row
+          button.btn.btn-reject(type='submit') Deactivate
+          a.btn.btn-outline(href='/adviser/admin/advisers') Cancel

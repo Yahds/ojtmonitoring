@@ -16,7 +16,7 @@ async function fetchDepartmentOverview(departmentID) {
                  WHERE x.adviserid = a.adviserID AND x.status <> 'WITHDRAWN' AND j.status = 'PENDING') AS toReview
          FROM advisers a
          LEFT JOIN interns i ON i.adviserid = a.adviserID
-         WHERE a.departmentid = ?
+         WHERE a.departmentid = ? AND a.deactivated_on IS NULL
          GROUP BY a.adviserID
          ORDER BY a.adviserName`,
         [departmentID]
@@ -42,7 +42,7 @@ const MOVABLE = ['ENROLLED', 'PENDING', 'ACTIVE'];
 // only advisers in the dept head's own department
 async function fetchDepartmentAdviser(adviserID, departmentID) {
     const [[row]] = await pool.query(
-        'SELECT adviserID, adviserName, role FROM advisers WHERE adviserID = ? AND departmentid = ?',
+        'SELECT adviserID, adviserName, role, deactivated_on IS NOT NULL AS isDeactivated FROM advisers WHERE adviserID = ? AND departmentid = ?',
         [adviserID, departmentID]
     );
     return row || null;
@@ -68,4 +68,26 @@ async function moveInterns(internIDs, fromAdviserID, toAdviserID) {
     return result.affectedRows;
 }
 
-module.exports = { fetchDepartmentOverview, fetchDepartmentName, fetchDepartmentAdviser, fetchMovableInterns, moveInterns };
+// the intern check sits inside the UPDATE, so an intern moved to them a moment ago still blocks it
+async function deactivateAdviser(adviserID, departmentID) {
+    const [result] = await pool.query(
+        `UPDATE advisers SET deactivated_on = NOW()
+         WHERE adviserID = ? AND departmentid = ? AND role = 'adviser' AND deactivated_on IS NULL
+           AND NOT EXISTS (SELECT 1 FROM interns WHERE adviserid = ? AND status IN (?))`,
+        [adviserID, departmentID, adviserID, MOVABLE]
+    );
+    return result.affectedRows === 1;
+}
+
+async function reactivateAdviser(adviserID, departmentID) {
+    const [result] = await pool.query(
+        'UPDATE advisers SET deactivated_on = NULL WHERE adviserID = ? AND departmentid = ? AND deactivated_on IS NOT NULL',
+        [adviserID, departmentID]
+    );
+    return result.affectedRows === 1;
+}
+
+module.exports = {
+    fetchDepartmentOverview, fetchDepartmentName, fetchDepartmentAdviser, fetchMovableInterns, moveInterns,
+    deactivateAdviser, reactivateAdviser,
+};

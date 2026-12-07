@@ -1,13 +1,15 @@
 extends ../../layouts/main
 
 block content
+  - const active = advisers.filter(a => !a.deactivatedOn)
+  - const deactivated = advisers.filter(a => a.deactivatedOn)
   h1.page-title Advisers
 
   section.card
     .card-head
       h2 Advisers in your department
       a.btn.btn-create.btn-sm(href='/adviser/admin/advisers/new') Add adviser
-    if advisers.length === 0
+    if active.length === 0
       .empty
         b No advisers yet
         | Add the first adviser with the Add adviser button.
@@ -16,10 +18,38 @@ block content
         table
           thead
             tr
-              th Name
-              th Email
+              th(scope='col') Name
+              th(scope='col') Email
+              th(scope='col')
+                span.sr-only Actions
           tbody
-            each a in advisers
+            each a in active
               tr
                 td= a.adviserName
                 td= a.adviserEmail
+                td
+                  a.btn.btn-outline.btn-sm(href=`/adviser/admin/advisers/${a.adviserID}/deactivate` aria-label=`Deactivate ${a.adviserName}`) Deactivate
+
+  if deactivated.length > 0
+    section.card
+      .card-head
+        h2 Deactivated #[span.sub can't sign in]
+      .table-wrap
+        table
+          thead
+            tr
+              th(scope='col') Name
+              th(scope='col') Email
+              th(scope='col') Deactivated
+              th(scope='col')
+                span.sr-only Actions
+          tbody
+            each a in deactivated
+              tr
+                td= a.adviserName
+                td= a.adviserEmail
+                td= a.deactivatedOn
+                td
+                  form(action=`/adviser/admin/advisers/${a.adviserID}/reactivate` method='POST')
+                    input(type='hidden' name='csrf_token' value=csrfToken)
+                    button.btn.btn-outline.btn-sm(type='submit' aria-label=`Let ${a.adviserName} sign in again`) Let them sign in

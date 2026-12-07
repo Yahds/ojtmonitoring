@@ -7,6 +7,8 @@ const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
+const DEACTIVATED = 'Your account is deactivated. Ask your dept head to let you sign in again.';
+
 function showLogin(res, status, error, email) {
     res.status(status).render('ojt-login-page/index', { title: 'Log in', error, email });
 }
@@ -74,6 +76,11 @@ router.post('/login', async (req, res, next) => {
             await audit(req, 'login_failed', adviserEmail);
             return showLogin(res, 401, 'Your email or password is wrong. After 5 wrong tries, please wait for 15 minutes and try again.', adviserEmail);
         }
+        // only said after a correct password, so strangers can't use it to find accounts
+        if (adviser.isDeactivated) {
+            await audit(req, 'login_refused', adviserEmail);
+            return showLogin(res, 403, DEACTIVATED, adviserEmail);
+        }
         startSession(req, res, next, adviser, 'password');
     } catch (error) {
         next(error);
@@ -111,6 +118,10 @@ router.get('/sso/callback', async (req, res, next) => {
         if (!adviser) {
             await audit(req, 'login_refused', result.email);
             return showLogin(res, 403, 'Your SLU account is not registered in the OJT Portal. Ask your department head to add you.');
+        }
+        if (adviser.isDeactivated) {
+            await audit(req, 'login_refused', result.email);
+            return showLogin(res, 403, DEACTIVATED);
         }
         startSession(req, res, next, adviser, 'slu', result.idToken);
     } catch (error) {
