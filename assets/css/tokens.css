@@ -1,0 +1,18 @@
+/* colors and sizes for both apps; load before app.css and components.css */
+:root {
+  --navy: #0d0464;
+  --gold: #e1ad0f;          /* text on navy only; on white it's too low-contrast */
+  --green: #024708;
+  --red: #9b1c1c;
+  --amber: #8a5a00;
+  --bg: #eff0f4;
+  --card: #ffffff;
+  --soft: #f6f6f9;
+  --text: #1f1e24;
+  --muted: #64636b;
+  --line: #e3e3ea;
+  --border: #dcdce5;
+  --field-border: #8a8a94;  /* 3:1 on white, so the box edge is visible */
+  --radius: 12px;
+  --font: "Noto Sans", Arial, sans-serif;
+}
