@@ -25,13 +25,19 @@ jobs:
           cache-dependency-path: adviser/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - name: Lint PHP
+        working-directory: student
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
 
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       mysql:
-        image: mysql:8.0.46
+        image: mysql:8.4.13.1
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: ojt
@@ -59,6 +65,17 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: adviser/package-lock.json
+      # every migration on an empty database, without demo data, so none of them needs demo rows to work
+      - name: Run migrations without demo data
+        run: >
+          docker run --rm --network host
+          -v ${{ github.workspace }}/db/migrations:/flyway/migrations
+          flyway/flyway:13.9.0-alpine
+          -url="jdbc:mysql://127.0.0.1:3306/?allowPublicKeyRetrieval=true"
+          -user=root -password=root
+          -schemas=schema_only
+          -locations=filesystem:/flyway/migrations
+          migrate
       - name: Run migrations
         run: >
           docker run --rm --network host
@@ -75,10 +92,10 @@ jobs:
       - name: Run tests
         working-directory: adviser
         run: npm test
-      - name: Set up PHP  
+      - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.4'
           extensions: mysqli
           tools: composer:2.10.3
           ini-values: date.timezone=Asia/Manila
