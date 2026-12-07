@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2c30322873c5fb3b4212009b3d5973c5",
+    "content-hash": "94ee2131e6c1add8c97d7479d0f67b23",
     "packages": [
         {
             "name": "jumbojett/openid-connect-php",
@@ -2052,7 +2052,7 @@
     "platform": {},
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.2.34"
+        "php": "8.4.28"
     },
     "plugin-api-version": "2.9.0"
 }

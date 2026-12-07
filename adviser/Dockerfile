@@ -1,4 +1,4 @@
-FROM node:22.23.3
+FROM node:22.23.5
 
 # Set the working directory inside the container to /app
 WORKDIR /app

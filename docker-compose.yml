@@ -25,9 +25,10 @@ services:
     volumes:
       - student_uploads:/var/www/uploads:ro
       - announcement_files:/var/www/announcement-files
+      - ./shared:/shared:ro # test cases both apps' tests read
 
   database:
-    image: mysql:8.0.46
+    image: mysql:8.4.13.1
     restart: unless-stopped
     # query statistics we never read; turning them off saves about 200 MB of RAM
     command: --performance-schema=OFF
@@ -102,6 +103,7 @@ services:
     volumes:
       - student_uploads:/var/www/uploads
       - announcement_files:/var/www/announcement-files:ro
+      - ./shared:/var/www/shared:ro # test cases both apps' tests read
 
   nginx:
     image: nginx:1.27.5-alpine
