@@ -46,7 +46,7 @@ class SharedMarkupTest extends TestCase
 
     public static function notDataAttributes(): array
     {
-        return [['class'], ['onclick'], ['href'], ['data-x" onclick="alert(1)']];
+        return [['class'], ['onclick'], ['href'], ['data-x" onclick="alert(1)'], ['data-open'], ["data-x\n"]];
     }
 
     #[DataProvider('notDataAttributes')]
@@ -65,7 +65,7 @@ class SharedMarkupTest extends TestCase
 
     public static function offSiteActions(): array
     {
-        return [['https://evil.example/undo'], ['//evil.example/undo'], ['/\evil.example/undo'], ['javascript:alert(1)'], ['']];
+        return [['https://evil.example/undo'], ['//evil.example/undo'], ['/\evil.example/undo'], ["/\t/evil.example/undo"], ["/\n/evil.example/undo"],['javascript:alert(1)'], ['']];
     }
 
     #[DataProvider('offSiteActions')]

@@ -24,7 +24,7 @@ test('a pop-up with extra data- attributes matches the shared markup', () => {
     expect(render("+dialog('idle', 'Are you still there?', { close: false })(data-keep-alive='/keep-alive?a=1&b=2' data-busy=true data-gone=false)\n  p Body")).toBe(contract('dialog-attrs'));
 });
 
-test.each(['class', 'onclick', 'href'])('a pop-up refuses the %s attribute', (name) => {
+test.each(['class', 'onclick', 'href', 'data-open'])('a pop-up refuses the %s attribute', (name) => {
     expect(() => render(`+dialog('idle', 'Title')(${name}='x')\n  p Body`)).toThrow('only takes data- attributes');
 });
 
@@ -32,7 +32,7 @@ test('the toast with Undo matches the shared markup', () => {
     expect(render("+toast('Approved Week 8 report.', { action: '/undo', id: 12 })", { csrfToken: 'test-token' })).toBe(contract('toast-undo'));
 });
 
-test.each(['https://evil.example/undo', '//evil.example/undo', '/\\evil.example/undo', 'javascript:alert(1)', ''])('the toast refuses the Undo action %s', (action) => {
+test.each(['https://evil.example/undo', '//evil.example/undo', '/\\evil.example/undo', '/\t/evil.example/undo', '/\n/evil.example/undo','javascript:alert(1)', ''])('the toast refuses the Undo action %s', (action) => {
     expect(() => render(`+toast('Approved.', { action: ${JSON.stringify(action)}, id: 12 })`, { csrfToken: 'test-token' })).toThrow('path on this site');
 });
 

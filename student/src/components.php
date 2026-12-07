@@ -8,8 +8,8 @@ function dialogStart(string $id, string $title, bool $close = true, bool $open =
 {
     $html = '<dialog class="modal" id="' . e($id) . '" aria-labelledby="' . e($id) . '-title"' . ($open ? ' data-open' : '');
     foreach ($attrs as $name => $value) {
-        if (!preg_match('/^data-[a-z0-9-]+$/', $name)) {
-            throw new InvalidArgumentException("A pop-up only takes data- attributes, not \"$name\".");
+        if (!preg_match('/^data-[a-z0-9-]+\z/', $name) || $name === 'data-open') {
+            throw new InvalidArgumentException("A pop-up only takes data- attributes (for data-open use \$open), not \"$name\".");
         }
         if ($value === true) {
             $html .= ' ' . $name;
@@ -30,13 +30,14 @@ function dialogEnd(): string
 }
 
 // a toast after an action; $undo = ['action' => ..., 'id' => ...] adds the Undo button.
-// the action must be a path on this site, because the form sends the CSRF token there
+// the action must be a path on this site, because the form sends the CSRF token there.
+// only plain path characters: browsers drop tabs and newlines, so "/<tab>/evil.example" would leave the site
 function toast(string $text, ?array $undo = null): string
 {
     $html = '<div class="toast" data-toast><span class="toast-text">' . e($text) . '</span>';
     if ($undo !== null) {
         $action = $undo['action'] ?? '';
-        if (!preg_match('#^/(?![/\\\\])#', $action)) {
+        if (!preg_match('#^/([A-Za-z0-9._?=&-][A-Za-z0-9/._?=&-]*)?\z#', $action)) {
             throw new InvalidArgumentException("The Undo action must be a path on this site, not \"$action\".");
         }
         $html .= '<form class="toast-undo" action="' . e($action) . '" method="post">' . csrf_field()

@@ -4,7 +4,7 @@
 //- extra attributes must be data-… ones: +dialog(...)(data-keep-alive='/path')
 mixin dialog(id, title, options)
   - const opts = options || {}
-  - for (const name of Object.keys(attributes)) if (!/^data-[a-z0-9-]+$/.test(name)) throw new Error(`A pop-up only takes data- attributes, not "${name}".`)
+  - for (const name of Object.keys(attributes)) if (!/^data-[a-z0-9-]+$/.test(name) || name === 'data-open') throw new Error(`A pop-up only takes data- attributes (for data-open use the open option), not "${name}".`)
   dialog.modal(id=id aria-labelledby=`${id}-title` data-open=opts.open)&attributes(attributes)
     .modal-head
       h2(id=`${id}-title`)= title
@@ -14,9 +14,10 @@ mixin dialog(id, title, options)
       block
 
 //- a toast after an action; undo = { action, id } adds the Undo button.
-//- the action must be a path on this site, because the form sends the page's CSRF token there
+//- the action must be a path on this site, because the form sends the page's CSRF token there.
+//- only plain path characters: browsers drop tabs and newlines, so "/<tab>/evil.example" would leave the site
 mixin toast(text, undo)
-  if undo && !/^\/(?![\/\\])/.test(undo.action || '')
+  if undo && !/^\/([A-Za-z0-9._?=&-][A-Za-z0-9\/._?=&-]*)?$/.test(undo.action || '')
     - throw new Error(`The Undo action must be a path on this site, not "${undo.action}".`)
   .toast(data-toast)
     span.toast-text= text
