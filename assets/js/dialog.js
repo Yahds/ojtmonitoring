@@ -25,6 +25,6 @@ document.querySelectorAll('dialog.modal').forEach((dialog) => {
     });
     // the server sends data-open when a form in the pop-up came back with errors
     if (dialog.hasAttribute('data-open')) {
-        openDialog(dialog, document.querySelector(`[data-dialog="${dialog.id}"]`));
+        openDialog(dialog, document.querySelector(`[data-dialog="${CSS.escape(dialog.id)}"]`));
     }
 });

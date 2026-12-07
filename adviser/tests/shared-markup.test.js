@@ -20,8 +20,24 @@ test('a pop-up without Close that opens on page load matches the shared markup',
     expect(render("+dialog('still-there', 'Are you still there?', { close: false, open: true })\n  p Body")).toBe(contract('dialog-open-no-close'));
 });
 
+test('a pop-up with extra data- attributes matches the shared markup', () => {
+    expect(render("+dialog('idle', 'Are you still there?', { close: false })(data-keep-alive='/keep-alive?a=1&b=2' data-busy=true data-gone=false)\n  p Body")).toBe(contract('dialog-attrs'));
+});
+
+test.each(['class', 'onclick', 'href'])('a pop-up refuses the %s attribute', (name) => {
+    expect(() => render(`+dialog('idle', 'Title')(${name}='x')\n  p Body`)).toThrow('only takes data- attributes');
+});
+
 test('the toast with Undo matches the shared markup', () => {
-    expect(render("+toast('Approved Week 8 report.', { action: '/undo', id: 12, csrfToken: 'test-token' })")).toBe(contract('toast-undo'));
+    expect(render("+toast('Approved Week 8 report.', { action: '/undo', id: 12 })", { csrfToken: 'test-token' })).toBe(contract('toast-undo'));
+});
+
+test.each(['https://evil.example/undo', '//evil.example/undo', '/\\evil.example/undo', 'javascript:alert(1)', ''])('the toast refuses the Undo action %s', (action) => {
+    expect(() => render(`+toast('Approved.', { action: ${JSON.stringify(action)}, id: 12 })`, { csrfToken: 'test-token' })).toThrow('path on this site');
+});
+
+test('the toast escapes its text the same way as the student app', () => {
+    expect(render(`+toast(${JSON.stringify('Saved "Tom & Jerry <b>" report.')})`)).toBe(contract('escaping'));
 });
 
 test('the toast without Undo matches the shared markup', () => {

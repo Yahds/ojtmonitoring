@@ -24,7 +24,7 @@ block content
     each item in items
       article.item
         .item-head
-          h3 #{item.item} #[span.meta · #{item.studentName}]
+          h3 #{item.item} #[span.meta #{item.studentName}]
           span.tag= item.kindLabel
         p.meta Section #{item.classcode}#{item.sent ? ` · Sent ${item.sent}` : ''}#{item.days > 0 ? ` · Waiting ${item.days} ${item.days === 1 ? 'day' : 'days'}` : ''}
         p

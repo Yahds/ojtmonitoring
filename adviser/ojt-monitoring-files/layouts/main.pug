@@ -13,6 +13,7 @@ html(lang='en')
     link(rel='stylesheet' href='/assets/css/components.css')
   body
     block page
+      .sr-only.live-region(role='status')
       a.skip-link(href='#main') Skip to content
       include ../partials/navbar
       if user
@@ -30,6 +31,7 @@ html(lang='en')
         script(src='/assets/js/dialog.js' defer)
         script(src='/assets/js/menus.js' defer)
         script(src='/assets/js/toast.js' defer)
+        script(src='/assets/js/grow.js' defer)
       else
         main.content#main
           include ../partials/flash

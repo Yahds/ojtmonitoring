@@ -10,12 +10,13 @@ $name = displayName($_SESSION['studentName'] ?? '');
 <header class="navbar">
     <a class="nav-logo" href="/student/">SLU OJT Portal</a>
     <div class="nav-user">
-        <span class="nav-name"><?= e($name) ?><span class="nav-role"> · Intern</span></span>
+        <span class="nav-name"><?= e($name) ?><span class="nav-role">Intern</span></span>
         <details class="profile-menu">
             <summary aria-label="Profile menu">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="#0d0464" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
             </summary>
             <div class="menu">
+                <div class="menu-who"><b><?= e($name) ?></b><span>Intern</span></div>
                 <a href="/student/how-ojt-works">How OJT works</a>
                 <a href="/student/account/password">Change password</a>
                 <form action="/student/logout" method="post">

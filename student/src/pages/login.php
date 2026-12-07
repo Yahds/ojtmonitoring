@@ -22,9 +22,7 @@ require __DIR__ . '/../views/head.php';
         <h1>Log in</h1>
         <p class="lead">For interns</p>
         <?php $flash = takeFlash(); ?>
-        <?php if ($flash): ?>
-            <div class="flash flash-<?= e($flash['type']) ?>" role="status"><?= e($flash['text']) ?></div>
-        <?php endif; ?>
+        <?php require __DIR__ . '/../views/flash.php'; ?>
         <?php if (!empty($error)): ?>
             <div class="flash flash-error" role="alert"><?= e($error) ?></div>
         <?php endif; ?>

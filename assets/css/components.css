@@ -91,7 +91,13 @@ dialog.modal::backdrop { background: rgba(13, 4, 100, .45); }
 /* the live region for screen readers; fixed so it adds no height to the page */
 .live-region { position: fixed; }
 
+/* while an Undo toast stays open, keep the focused item and the end of the page above it */
+html:has(.toast-undo) { scroll-padding-bottom: 96px; }
+body:has(.toast-undo) .content { padding-bottom: 112px; }
+
 /* above the student phone tab bar */
 @media (max-width: 899px) {
   .has-tabbar .toast { bottom: 84px; }
+  html:has(.has-tabbar .toast-undo) { scroll-padding-bottom: 160px; }
+  .has-tabbar:has(.toast-undo) .content { padding-bottom: 176px; }
 }

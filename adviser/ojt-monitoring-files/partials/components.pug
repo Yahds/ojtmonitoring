@@ -1,8 +1,10 @@
 //- pieces both apps share; the HTML must match shared/markup (tests/shared-markup.test.js checks it)
 
-//- a pop-up; options: close (false hides the Close button), open (true opens it on page load)
+//- a pop-up; options: close (false hides the Close button), open (true opens it on page load).
+//- extra attributes must be data-… ones: +dialog(...)(data-keep-alive='/path')
 mixin dialog(id, title, options)
   - const opts = options || {}
+  - for (const name of Object.keys(attributes)) if (!/^data-[a-z0-9-]+$/.test(name)) throw new Error(`A pop-up only takes data- attributes, not "${name}".`)
   dialog.modal(id=id aria-labelledby=`${id}-title` data-open=opts.open)&attributes(attributes)
     .modal-head
       h2(id=`${id}-title`)= title
@@ -11,13 +13,16 @@ mixin dialog(id, title, options)
     .modal-body
       block
 
-//- a toast after an action; undo = { action, id, csrfToken } adds the Undo button
+//- a toast after an action; undo = { action, id } adds the Undo button.
+//- the action must be a path on this site, because the form sends the page's CSRF token there
 mixin toast(text, undo)
+  if undo && !/^\/(?![\/\\])/.test(undo.action || '')
+    - throw new Error(`The Undo action must be a path on this site, not "${undo.action}".`)
   .toast(data-toast)
     span.toast-text= text
     if undo
       form.toast-undo(action=undo.action method='post')
-        input(type='hidden' name='csrf_token' value=undo.csrfToken)
+        input(type='hidden' name='csrf_token' value=csrfToken)
         input(type='hidden' name='undo_id' value=undo.id)
         button(type='submit') Undo
       button.toast-close(type='button' aria-label='Close') ×

@@ -32,11 +32,53 @@ class SharedMarkupTest extends TestCase
         $this->assertSame(self::contract('dialog-open-no-close'), self::tidy($html));
     }
 
+    protected function tearDown(): void
+    {
+        unset($_SESSION['csrf_token']);
+    }
+
+    public function testAPopUpWithExtraDataAttributesMatchesTheSharedMarkup(): void
+    {
+        $attrs = ['data-keep-alive' => '/keep-alive?a=1&b=2', 'data-busy' => true, 'data-gone' => false];
+        $html = dialogStart('idle', 'Are you still there?', close: false, attrs: $attrs) . '<p>Body</p>' . dialogEnd();
+        $this->assertSame(self::contract('dialog-attrs'), self::tidy($html));
+    }
+
+    public static function notDataAttributes(): array
+    {
+        return [['class'], ['onclick'], ['href'], ['data-x" onclick="alert(1)']];
+    }
+
+    #[DataProvider('notDataAttributes')]
+    public function testAPopUpRefusesAttributesThatAreNotDataOnes(string $name): void
+    {
+        $this->expectExceptionMessage('only takes data- attributes');
+        dialogStart('idle', 'Title', attrs: [$name => 'x']);
+    }
+
     public function testTheToastWithUndoMatchesTheSharedMarkup(): void
     {
         $_SESSION['csrf_token'] = 'test-token';
         $html = toast('Approved Week 8 report.', ['action' => '/undo', 'id' => 12]);
         $this->assertSame(self::contract('toast-undo'), self::tidy($html));
+    }
+
+    public static function offSiteActions(): array
+    {
+        return [['https://evil.example/undo'], ['//evil.example/undo'], ['/\evil.example/undo'], ['javascript:alert(1)'], ['']];
+    }
+
+    #[DataProvider('offSiteActions')]
+    public function testTheToastRefusesAnUndoActionOffThisSite(string $action): void
+    {
+        $_SESSION['csrf_token'] = 'test-token';
+        $this->expectExceptionMessage('path on this site');
+        toast('Approved.', ['action' => $action, 'id' => 12]);
+    }
+
+    public function testTheToastEscapesItsTextTheSameWayAsTheAdviserApp(): void
+    {
+        $this->assertSame(self::contract('escaping'), self::tidy(toast('Saved "Tom & Jerry <b>" report.')));
     }
 
     public function testTheToastWithoutUndoMatchesTheSharedMarkup(): void

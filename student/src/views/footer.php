@@ -11,6 +11,7 @@ $icons = [
 // five tabs fit a phone only with short names
 $shortLabels = ['Dashboard' => 'Home', 'Weekly reports' => 'Reports', 'Announcements' => 'News'];
 ?>
+<div class="sr-only live-region" role="status"></div>
 <nav class="tabbar" aria-label="Main">
     <?php foreach ($nav as $link): ?>
         <a href="/student<?= e($link['href']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>>
@@ -30,5 +31,6 @@ $shortLabels = ['Dashboard' => 'Home', 'Weekly reports' => 'Reports', 'Announcem
 <script src="/assets/js/dialog.js" defer></script>
 <script src="/assets/js/menus.js" defer></script>
 <script src="/assets/js/toast.js" defer></script>
+<script src="/assets/js/grow.js" defer></script>
 </body>
 </html>
