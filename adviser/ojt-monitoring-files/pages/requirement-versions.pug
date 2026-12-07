@@ -13,7 +13,7 @@ block content
     each version in requirement.versions
       article.item
         .item-head
-          h3 Version #{version.version_no}
+          h2 Version #{version.version_no}
           - const state = statusOf('version', version.state)
           span.tag(class=state.tag)= state.label
         p.meta Submitted #{version.submitted}
