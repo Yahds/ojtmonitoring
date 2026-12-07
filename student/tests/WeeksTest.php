@@ -1,4 +1,5 @@
 <?php
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../src/weeks.php';
@@ -7,26 +8,44 @@ class WeeksTest extends TestCase
 {
     private const DEPLOYED_TUESDAY = '2026-09-01';
 
-    private function range(string $deployedOn, int $week): array
+    private static function cases(string $group): array
     {
-        return array_map(fn ($day) => $day->format('Y-m-d'), weekRange($deployedOn, $week));
+        $all = json_decode(file_get_contents(__DIR__ . '/../../shared/test-cases/weeks.json'), true, flags: JSON_THROW_ON_ERROR);
+        return array_map(fn ($case) => [$case], $all[$group]);
     }
 
-    public function testWeekOneRunsFromTheDeployDayToThatFriday(): void
+    public static function weekRangeCases(): array
     {
-        $this->assertSame(['2026-09-01', '2026-09-04'], $this->range(self::DEPLOYED_TUESDAY, 1));
+        return self::cases('weekRange');
     }
 
-    public function testLaterWeeksRunMondayToFriday(): void
+    public static function dueOnCases(): array
     {
-        $this->assertSame(['2026-09-07', '2026-09-11'], $this->range(self::DEPLOYED_TUESDAY, 2));
-        $this->assertSame(['2026-09-28', '2026-10-02'], $this->range(self::DEPLOYED_TUESDAY, 5));
+        return self::cases('dueOn');
     }
 
-    public function testADeployDayOnASaturdayMakesWeekOneEndTheNextFriday(): void
+    public static function weekLabelCases(): array
     {
-        $this->assertSame(['2026-09-05', '2026-09-11'], $this->range('2026-09-05', 1));
-        $this->assertSame(['2026-09-14', '2026-09-18'], $this->range('2026-09-05', 2));
+        return self::cases('weekLabel');
+    }
+
+    #[DataProvider('weekRangeCases')]
+    public function testWeekRangeMatchesTheSharedCases(array $case): void
+    {
+        $range = array_map(fn ($day) => $day->format('Y-m-d'), weekRange($case['deployedOn'], $case['week']));
+        $this->assertSame($case['expected'], $range);
+    }
+
+    #[DataProvider('dueOnCases')]
+    public function testDueDateMatchesTheSharedCases(array $case): void
+    {
+        $this->assertSame($case['expected'] . ' 12:00', weekDueAt($case['deployedOn'], $case['week'], $case['rules'])->format('Y-m-d H:i'));
+    }
+
+    #[DataProvider('weekLabelCases')]
+    public function testWeekLabelMatchesTheSharedCases(array $case): void
+    {
+        $this->assertSame($case['expected'], weekLabel(weekRange($case['deployedOn'], $case['week'])));
     }
 
     public function testTheWeekendAfterAWeekStillCountsAsThatWeek(): void
@@ -39,20 +58,6 @@ class WeeksTest extends TestCase
         $this->assertSame(5, weekNumberOn(self::DEPLOYED_TUESDAY, '2026-10-03'));
     }
 
-    public function testWithoutARuleAReportIsDueTheMondayAfterAtNoon(): void
-    {
-        $this->assertSame('2026-09-07 12:00', weekDueAt(self::DEPLOYED_TUESDAY, 1, [])->format('Y-m-d H:i'));
-    }
-
-    public function testANewRuleOnlyMovesWeeksThatEndAfterItStarts(): void
-    {
-        $rules = [['starts_on' => '2026-09-26', 'due_days' => 10]];
-
-        // week 4 ended sep 25, before the rule
-        $this->assertSame('2026-09-28 12:00', weekDueAt(self::DEPLOYED_TUESDAY, 4, $rules)->format('Y-m-d H:i'));
-        $this->assertSame('2026-10-12 12:00', weekDueAt(self::DEPLOYED_TUESDAY, 5, $rules)->format('Y-m-d H:i'));
-    }
-
     public function testAWeekOpensForReportingOnItsFriday(): void
     {
         $this->assertNull(nextWeekToReport(self::DEPLOYED_TUESDAY, '2026-09-03', []));
@@ -63,12 +68,6 @@ class WeeksTest extends TestCase
     {
         $this->assertSame(2, nextWeekToReport(self::DEPLOYED_TUESDAY, '2026-09-20', [1, 3]));
         $this->assertNull(nextWeekToReport(self::DEPLOYED_TUESDAY, '2026-09-15', [1, 2]));
-    }
-
-    public function testTheWeekLabelShowsTheMonthOnceWhenItIsTheSame(): void
-    {
-        $this->assertSame('Sep 7 – 11', weekLabel(weekRange(self::DEPLOYED_TUESDAY, 2)));
-        $this->assertSame('Sep 28 – Oct 2', weekLabel(weekRange(self::DEPLOYED_TUESDAY, 5)));
     }
 
     public function testWhenEveryOpenWeekIsReportedThePageSaysWhenTheNextOneOpens(): void
