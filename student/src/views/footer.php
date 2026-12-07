@@ -11,6 +11,7 @@ $icons = [
 // five tabs fit a phone only with short names
 $shortLabels = ['Dashboard' => 'Home', 'Weekly reports' => 'Reports', 'Announcements' => 'News'];
 ?>
+<div class="sr-only live-region" role="status"></div>
 <nav class="tabbar" aria-label="Main">
     <?php foreach ($nav as $link): ?>
         <a href="/student<?= e($link['href']) ?>"<?= $link['current'] ? ' aria-current="page"' : '' ?>>
@@ -19,14 +20,17 @@ $shortLabels = ['Dashboard' => 'Home', 'Weekly reports' => 'Reports', 'Announcem
         </a>
     <?php endforeach; ?>
 </nav>
-<dialog class="idle-dialog" id="idle-warning" aria-labelledby="idle-warning-title" data-keep-alive="/student/session/keep-alive">
-    <h2 id="idle-warning-title">Are you still there?</h2>
+<?= dialogStart('idle-warning', 'Are you still there?', close: false, attrs: ['data-keep-alive' => '/student/session/keep-alive']) ?>
     <p>You will be logged out in 2 minutes due to inactivity.</p>
     <div class="btn-row">
         <button class="btn btn-primary" type="button" data-stay-logged-in>Stay logged in</button>
     </div>
-</dialog>
+<?= dialogEnd() ?>
 <script src="/assets/js/idle-warning.js" defer></script>
 <script src="/assets/js/file-size.js" defer></script>
+<script src="/assets/js/dialog.js" defer></script>
+<script src="/assets/js/menus.js" defer></script>
+<script src="/assets/js/toast.js" defer></script>
+<script src="/assets/js/grow.js" defer></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 doctype html
+include ../partials/components
 html(lang='en')
   head
     meta(charset='utf-8')
@@ -7,9 +8,12 @@ html(lang='en')
     link(rel='preconnect' href='https://fonts.googleapis.com')
     link(rel='preconnect' href='https://fonts.gstatic.com' crossorigin)
     link(rel='stylesheet' href='https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700;800&display=swap')
+    link(rel='stylesheet' href='/assets/css/tokens.css')
     link(rel='stylesheet' href='/assets/css/app.css')
+    link(rel='stylesheet' href='/assets/css/components.css')
   body
     block page
+      .sr-only.live-region(role='status')
       a.skip-link(href='#main') Skip to content
       include ../partials/navbar
       if user
@@ -18,13 +22,16 @@ html(lang='en')
           main.content#main
             include ../partials/flash
             block content
-        dialog#idle-warning.idle-dialog(aria-labelledby='idle-warning-title' data-keep-alive='/adviser/session/keep-alive')
-          h2#idle-warning-title Are you still there?
+        +dialog('idle-warning', 'Are you still there?', { close: false })(data-keep-alive='/adviser/session/keep-alive')
           p You will be logged out in 2 minutes due to inactivity.
           .btn-row
             button.btn.btn-primary(type='button' data-stay-logged-in) Stay logged in
         script(src='/assets/js/idle-warning.js' defer)
         script(src='/assets/js/file-size.js' defer)
+        script(src='/assets/js/dialog.js' defer)
+        script(src='/assets/js/menus.js' defer)
+        script(src='/assets/js/toast.js' defer)
+        script(src='/assets/js/grow.js' defer)
       else
         main.content#main
           include ../partials/flash

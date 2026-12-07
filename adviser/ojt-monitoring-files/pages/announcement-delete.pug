@@ -8,7 +8,7 @@ block content
 
   section.card.card-pad
     article.item
-      h3= announcement.subject
+      h2= announcement.subject
       p.meta #{announcement.date} · #{announcement.audience ? `Section ${announcement.audience}` : 'All my sections'}
       p= announcement.message
       if announcement.file_name
