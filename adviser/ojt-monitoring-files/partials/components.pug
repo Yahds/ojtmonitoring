@@ -1,0 +1,23 @@
+//- pieces both apps share; the HTML must match shared/markup (tests/shared-markup.test.js checks it)
+
+//- a pop-up; options: close (false hides the Close button), open (true opens it on page load)
+mixin dialog(id, title, options)
+  - const opts = options || {}
+  dialog.modal(id=id aria-labelledby=`${id}-title` data-open=opts.open)&attributes(attributes)
+    .modal-head
+      h2(id=`${id}-title`)= title
+      if opts.close !== false
+        button.modal-close(type='button' data-close aria-label='Close') ×
+    .modal-body
+      block
+
+//- a toast after an action; undo = { action, id, csrfToken } adds the Undo button
+mixin toast(text, undo)
+  .toast(data-toast)
+    span.toast-text= text
+    if undo
+      form.toast-undo(action=undo.action method='post')
+        input(type='hidden' name='csrf_token' value=undo.csrfToken)
+        input(type='hidden' name='undo_id' value=undo.id)
+        button(type='submit') Undo
+      button.toast-close(type='button' aria-label='Close') ×

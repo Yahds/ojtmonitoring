@@ -16,7 +16,6 @@ $name = displayName($_SESSION['studentName'] ?? '');
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="#0d0464" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
             </summary>
             <div class="menu">
-                <div class="who"><b><?= e($name) ?></b><span>Intern · <?= e((string) ($_SESSION['id'] ?? '')) ?></span></div>
                 <a href="/student/how-ojt-works">How OJT works</a>
                 <a href="/student/account/password">Change password</a>
                 <form action="/student/logout" method="post">
@@ -38,6 +37,4 @@ $name = displayName($_SESSION['studentName'] ?? '');
         </form>
     </nav>
     <main class="content" id="main">
-        <?php if ($flash): ?>
-            <div class="flash flash-<?= e($flash['type']) ?>" role="<?= $flash['type'] === 'error' ? 'alert' : 'status' ?>"><?= e($flash['text']) ?></div>
-        <?php endif; ?>
+        <?php require __DIR__ . '/flash.php'; ?>
