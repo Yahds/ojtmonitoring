@@ -73,8 +73,15 @@ foreach ($absences as $date => $absence) {
     $absences[$date]['proof_path'] = saveUpload($proofs[$date], 'absence');
 }
 $letterName = $letter && $letter['error'] !== UPLOAD_ERR_NO_FILE ? saveUpload($letter, 'late') : null;
-submitWeeklyReport($_SESSION['internid'], weekRow($now), $record['days'], $form['accomplishment'], $supervisor['supervisorname'],
+$reportID = submitWeeklyReport($_SESSION['internid'], weekRow($now), $record['days'], $form['accomplishment'], $supervisor['supervisorname'],
     $fileName, $absences, $letterName);
+if ($reportID === null) {
+    foreach (array_filter([$fileName, $letterName, ...array_column($absences, 'proof_path')]) as $name) {
+        unlink(UPLOAD_DIR . $name);
+    }
+    flash('error', "You already sent your week {$now['week']} report.");
+    redirect('/weekly-reports');
+}
 
 flash('success', "Your week {$now['week']} report has been sent for your adviser's review.");
 redirect('/weekly-reports');

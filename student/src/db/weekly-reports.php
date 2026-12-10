@@ -61,7 +61,14 @@ function replaceRejectedWeek(mysqli $db, $internID, int $week): string
     return $rejected['submitted_at'] ?? date('Y-m-d H:i:s');
 }
 
-function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): void
+// two sends of the same week or month at once: the second hits the one-per-week/month key (1062),
+// or both wait on each other's lock and MySQL cancels one (1213). either way the other one saved it
+function isSentTwice(Throwable $error): bool
+{
+    return $error instanceof mysqli_sql_exception && in_array($error->getCode(), [1062, 1213], true);
+}
+
+function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): bool
 {
     $db = db();
     $db->begin_transaction();
@@ -73,13 +80,17 @@ function submitNoWorkWeek($internID, array $week, string $reason, string $detail
             [$internID, $week['number'], $week['start'], $week['due'], $reason, $details, $filePath, $lateLetter, date('Y-m-d'), $firstSent]
         );
         $db->commit();
+        return true;
     } catch (Throwable $error) {
         $db->rollback();
+        if (isSentTwice($error)) {
+            return false;
+        }
         throw $error;
     }
 }
 
-function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): int
+function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): ?int
 {
     $db = db();
     $db->begin_transaction();
@@ -107,6 +118,9 @@ function submitWeeklyReport($internID, array $week, array $days, string $accompl
         return $reportID;
     } catch (Throwable $error) {
         $db->rollback();
+        if (isSentTwice($error)) {
+            return null;
+        }
         throw $error;
     }
 }

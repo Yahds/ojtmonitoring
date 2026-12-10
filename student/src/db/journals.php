@@ -45,6 +45,9 @@ function submitJournal($internID, $monthnumber, $notes, $filePath): bool
         return true;
     } catch (Throwable $error) {
         $db->rollback();
+        if (isSentTwice($error)) {
+            return false;
+        }
         throw $error;
     }
 }
