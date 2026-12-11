@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/review-decision
+include ../partials/remark-thread
 include ../partials/intern-header
 
 mixin notSentWeek(missing)
@@ -98,6 +99,7 @@ mixin weeklyReport(report)
       p
         a(href=`/adviser/weekly-reports/${report.reportid}/file`)= report.kind === 'NO_WORK' ? 'View proof' : 'View signed report'
     unless report.kind === 'EXCUSED'
+      +remarkThread(threads[`week-${report.reportid}`], 'week', report.reportid, report.status !== 'PENDING')
       +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.remark)
 
 block content

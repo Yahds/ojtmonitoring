@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const { fetchRequirementsForReview, updateRequirementReview, fetchRequirementFile,
-    fetchRequirementVersions, fetchVersionFile, fetchInternForAdviser } = require('../db');
+    fetchRequirementVersions, fetchVersionFile, fetchInternForAdviser, fetchRemarks } = require('../db');
 const { requireAdviser } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
 
@@ -10,9 +10,10 @@ const router = express.Router();
 router.get("/interns/:internId/requirements", requireAdviser, async (req, res, next) => {
     try {
         const internId = req.params.internId;
-        const [intern, assignedRequirements] = await Promise.all([
+        const [intern, assignedRequirements, threads] = await Promise.all([
             fetchInternForAdviser(internId, req.session.adviserID),
             fetchRequirementsForReview(internId, req.session.adviserID),
+            fetchRemarks(internId, req.session.adviserID),
         ]);
         if (!intern) return next();
 
@@ -23,7 +24,7 @@ router.get("/interns/:internId/requirements", requireAdviser, async (req, res, n
         });
 
         res.render('pages/review-requirements', {
-            title: `Requirements · ${intern.studentName}`, intern, assignedRequirements, internId
+            title: `Requirements · ${intern.studentName}`, intern, assignedRequirements, threads, internId
         });
     } catch (error) {
         next(error);

@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/intern-header
+include ../partials/remark-thread
 
 mixin requirement(req)
   article.item
@@ -31,13 +32,10 @@ mixin requirement(req)
       a(href=`/adviser/interns/${internId}/requirements/${req.reqid}/deadline`) #{req.due ? 'Change deadline' : 'Set deadline'}
       if req.custom
         a(href=`/adviser/requirements/${req.reqid}/remove?from=${internId}`) Remove
+    +remarkThread(threads[`requirement-${req.reqid}`], 'requirement', req.reqid, req.status === 'APPROVED' || req.status === 'REJECTED')
     if req.status === 'PENDING'
       p.meta Waiting for the intern to submit.
     else if req.status !== 'SUBMITTED'
-      if req.remarks
-        p.note
-          b Your remark:
-          |  #{req.remarks}
       details
         summary.link-btn Change decision or remark
         form.form(action=`/adviser/interns/${internId}/requirements/change` method='POST')

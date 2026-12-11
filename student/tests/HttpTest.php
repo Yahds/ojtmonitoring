@@ -205,16 +205,26 @@ class HttpTest extends TestCase
         }
     }
 
-    public function testAnApprovedRequirementShowsTheAdvisersRemark(): void
+    public function testTheAdvisersRemarkShowsInTheThreadAndTheInternCanReply(): void
     {
-        $before = db()->execute_query("SELECT status, remarks FROM internrequirements WHERE internid = 300 AND reqid = 1")->fetch_assoc();
-        db()->execute_query("UPDATE internrequirements SET status = 'APPROVED', remarks = 'Approved, thank you' WHERE internid = 300 AND reqid = 1");
+        $before = db()->execute_query("SELECT status FROM internrequirements WHERE internid = 300 AND reqid = 1")->fetch_assoc();
+        $version = (int) db()->execute_query("SELECT COALESCE(MAX(version_no), 0) + 1 FROM requirement_versions WHERE internid = 300 AND reqid = 1")->fetch_row()[0];
+        db()->execute_query("UPDATE internrequirements SET status = 'APPROVED' WHERE internid = 300 AND reqid = 1");
+        db()->execute_query("INSERT INTO requirement_versions (internid, reqid, version_no) VALUES (300, 1, ?)", [$version]);
+        db()->execute_query("INSERT INTO item_remarks (internid, reqid, version_no, author, decision, body) VALUES (300, 1, ?, 'ADVISER', 'APPROVED', 'Approved, thank you')", [$version]);
         try {
             $this->logIn('2299001', '1234');
+            $page = $this->request('GET', '/requirements')['body'];
+            $this->assertStringContainsString('Approved, thank you', $page);
 
-            $this->assertStringContainsString('Approved, thank you', $this->request('GET', '/requirements')['body']);
+            $sent = $this->request('POST', '/remarks', ['csrf_token' => $this->tokenFrom($page), 'kind' => 'requirement', 'item_id' => 1, 'body' => '<b>Thank you</b>']);
+
+            $this->assertSame('/student/requirements', $sent['location']);
+            $this->assertStringContainsString('&lt;b&gt;Thank you&lt;/b&gt;', $this->request('GET', '/requirements')['body']);
         } finally {
-            db()->execute_query("UPDATE internrequirements SET status = ?, remarks = ? WHERE internid = 300 AND reqid = 1", [$before['status'], $before['remarks']]);
+            db()->execute_query("DELETE FROM item_remarks WHERE internid = 300 AND reqid = 1");
+            db()->execute_query("DELETE FROM requirement_versions WHERE internid = 300 AND reqid = 1 AND version_no = ?", [$version]);
+            db()->execute_query("UPDATE internrequirements SET status = ? WHERE internid = 300 AND reqid = 1", [$before['status']]);
         }
     }
 

@@ -1,6 +1,6 @@
 const express = require('express');
 const path = require('path');
-const { fetchJournalsForReview, updateJournalReview, fetchJournalFileForAdviser, fetchInternForAdviser } = require('../db');
+const { fetchJournalsForReview, updateJournalReview, fetchJournalFileForAdviser, fetchInternForAdviser, fetchRemarks } = require('../db');
 const { requireAdviser } = require('../middleware/auth');
 const { reviewHandler } = require('../lib/review-handler');
 
@@ -9,15 +9,16 @@ const router = express.Router();
 router.get("/interns/:internId/journals", requireAdviser, async (req, res, next) => {
     try {
         const internId = req.params.internId;
-        const [intern, journals] = await Promise.all([
+        const [intern, journals, threads] = await Promise.all([
             fetchInternForAdviser(internId, req.session.adviserID),
             fetchJournalsForReview(internId, req.session.adviserID),
+            fetchRemarks(internId, req.session.adviserID),
         ]);
         if (!intern) return next();
         journals.forEach(journal => {
             if (journal.datesubmitted) journal.datesubmitted = new Date(journal.datesubmitted).toDateString();
         });
-        res.render('pages/review-journals', { title: `Journals · ${intern.studentName}`, intern, journals, internId });
+        res.render('pages/review-journals', { title: `Journals · ${intern.studentName}`, intern, journals, threads, internId });
     } catch (error) {
         next(error);
     }

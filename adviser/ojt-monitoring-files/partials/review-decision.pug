@@ -1,4 +1,5 @@
-//- approve/reject while the item waits for review, then a change form once it's decided
+//- approve/reject while the item waits for review, then a change form once it's decided.
+//- the remark itself shows in the remark thread
 mixin reviewDecision(action, idField, id, status, remark)
   if status === 'PENDING'
     form.form(action=action method='POST')
@@ -11,10 +12,6 @@ mixin reviewDecision(action, idField, id, status, remark)
         button.btn.btn-create.btn-sm(type='submit' name='decision' value='APPROVED') Approve
         button.btn.btn-reject.btn-sm(type='submit' name='decision' value='REJECTED') Needs changes
   else
-    if remark
-      p.note
-        b Your remark:
-        |  #{remark}
     details
       summary.link-btn Change decision or remark
       form.form(action=`${action}/change` method='POST')

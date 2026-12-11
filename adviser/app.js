@@ -29,6 +29,7 @@ const reviewRoutes = require('./routes/review');
 const settingsRoutes = require('./routes/settings');
 const reportRoutes = require('./routes/reports');
 const journalRoutes = require('./routes/journals');
+const remarkRoutes = require('./routes/remarks');
 const endorsementRoutes = require('./routes/endorsements');
 const companyRoutes = require('./routes/companies');
 const placementRoutes = require('./routes/placement');
@@ -91,7 +92,7 @@ app.use(requirePasswordChange);
 // pages
 app.use(homeRoutes);
 app.use('/adviser', authRoutes, accountRoutes, settingsRoutes, dashboardRoutes, reviewRoutes, classListRoutes, internRoutes,
-    customRequirementRoutes, requirementRoutes, deadlineRoutes, reportRoutes, journalRoutes, endorsementRoutes, companyRoutes, placementRoutes, finishRoutes, withdrawRoutes, announcementRoutes, adminRoutes);
+    customRequirementRoutes, requirementRoutes, deadlineRoutes, reportRoutes, journalRoutes, remarkRoutes, endorsementRoutes, companyRoutes, placementRoutes, finishRoutes, withdrawRoutes, announcementRoutes, adminRoutes);
 
 app.use(notFound);
 app.use(handleErrors);

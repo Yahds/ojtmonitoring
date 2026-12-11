@@ -1,4 +1,5 @@
 const { pool } = require('./pool');
+const { addRemark } = require('./remarks');
 
 async function fetchWeeklyReportsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -118,7 +119,8 @@ async function fetchWeeklyReportFileForAdviser(reportID, adviserID) {
 }
 
 // excused weeks were decided when they were excused, so they can't be reviewed.
-// the decision is also saved on the newest version, so the history shows who decided what
+// the decision is also saved on the newest version, so the history shows who decided what,
+// and added to the remark thread
 async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses) {
     const connection = await pool.getConnection();
     try {
@@ -136,6 +138,7 @@ async function updateWeeklyReportReview(reportID, internID, adviserID, decision,
                  WHERE reportid = ? ORDER BY version_no DESC LIMIT 1`,
                 [decision, remark, adviserID, reportID]
             );
+            await addRemark(connection, { kind: 'week', internID, itemID: reportID, adviserID, decision, body: remark });
         }
         await connection.commit();
         return result.affectedRows;

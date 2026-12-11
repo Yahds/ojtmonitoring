@@ -1,6 +1,7 @@
 <?php
 requireDeployed(true);
 $reports = getWeeklyReports($_SESSION['internid']);
+$threads = getRemarks($_SESSION['internid']);
 $profile = getInternProfile($_SESSION['internid']);
 $adviser = displayName($profile['adviserName']);
 $supervisor = getSupervisor($_SESSION['internid']);
@@ -197,9 +198,11 @@ require __DIR__ . '/../views/header.php';
             <?php if ($report['workdescription']): ?>
                 <p class="note"><?= e($report['workdescription']) ?></p>
             <?php endif; ?>
-            <?php if ($report['remark']): ?>
+            <?php if ($report['kind'] === 'EXCUSED' && $report['remark']): ?>
                 <div class="remark"><?= e($adviser) ?>: “<?= e($report['remark']) ?>”</div>
             <?php endif; ?>
+            <?php $kind = 'week'; $itemID = (int) $report['reportid']; $canWrite = $report['kind'] !== 'EXCUSED'; ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
         </article>
     <?php endforeach; ?>
 </section>

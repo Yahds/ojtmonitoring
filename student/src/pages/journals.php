@@ -1,7 +1,7 @@
 <?php
 requireDeployed(true);
 $journals = getMonthlyJournals($_SESSION['internid']);
-$adviser = displayName(getInternProfile($_SESSION['internid'])['adviserName']);
+$threads = getRemarks($_SESSION['internid']);
 $needsChanges = array_column(array_filter($journals, fn ($journal) => $journal['status'] === 'REJECTED'), 'monthnumber');
 $nextMonth = $needsChanges ? min($needsChanges) : ($journals ? max(array_column($journals, 'monthnumber')) + 1 : 1);
 $title = 'Journals';
@@ -58,9 +58,8 @@ require __DIR__ . '/../views/header.php';
             <?php if ($journal['notes']): ?>
                 <p class="note"><?= nl2br(e($journal['notes'])) ?></p>
             <?php endif; ?>
-            <?php if ($journal['remark']): ?>
-                <div class="remark"><?= e($adviser) ?>: “<?= e($journal['remark']) ?>”</div>
-            <?php endif; ?>
+            <?php $kind = 'journal'; $itemID = (int) $journal['journalid']; $canWrite = true; ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
         </article>
     <?php endforeach; ?>
 </section>

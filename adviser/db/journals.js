@@ -1,4 +1,5 @@
 const { pool } = require('./pool');
+const { addRemark } = require('./remarks');
 
 async function fetchJournalsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -30,7 +31,7 @@ async function fetchJournalFileForAdviser(journalID, adviserID) {
     return rows[0] ? rows[0].file_path : null;
 }
 
-// the decision is also saved on the newest version
+// the decision is also saved on the newest version and added to the remark thread
 async function updateJournalReview(journalID, internID, adviserID, decision, remark, fromStatuses) {
     const connection = await pool.getConnection();
     try {
@@ -48,6 +49,7 @@ async function updateJournalReview(journalID, internID, adviserID, decision, rem
                  WHERE journalid = ? ORDER BY version_no DESC LIMIT 1`,
                 [decision, remark, adviserID, journalID]
             );
+            await addRemark(connection, { kind: 'journal', internID, itemID: journalID, adviserID, decision, body: remark });
         }
         await connection.commit();
         return result.affectedRows;

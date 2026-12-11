@@ -231,6 +231,22 @@ class StudentDataTest extends TestCase
         $this->assertEquals([['version_no' => 1, 'notes' => 'first', 'file_path' => 'test-first.pdf'], ['version_no' => 2, 'notes' => 'fixed', 'file_path' => 'test-fixed.pdf']], $versions);
     }
 
+    public function testAMessageIsSavedOnlyOnTheInternsOwnSentItem(): void
+    {
+        submitJournal(self::JOSE, 1, 'notes', 'test-message.pdf');
+        $journalID = (int) $this->db->query("SELECT journalid FROM journals WHERE internid = " . self::JOSE)->fetch_row()[0];
+
+        $this->assertTrue(addStudentMessage(self::JOSE, 'journal', $journalID, 'I sent it'));
+        $this->assertFalse(addStudentMessage(self::MARIA, 'journal', $journalID, 'not my journal'));
+        $this->assertFalse(addStudentMessage(self::JOSE, 'requirement', self::APPLICATION_LETTER, 'never sent'));
+        $this->assertFalse(addStudentMessage(self::JOSE, 'constructor', $journalID, 'unknown kind'));
+
+        $thread = getRemarks(self::JOSE)['journal-' . $journalID];
+        $this->assertCount(1, $thread);
+        $this->assertSame(['You', true, null, 'I sent it'], [$thread[0]['who'], $thread[0]['mine'], $thread[0]['decision'], $thread[0]['body']]);
+        $this->assertEquals(1, $this->db->query("SELECT version_no FROM item_remarks WHERE journalid = $journalID")->fetch_row()[0]);
+    }
+
     public function testTheDatabaseRefusesASecondReportForTheSameWeek(): void
     {
         submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first', 'Joel Bautista', null);

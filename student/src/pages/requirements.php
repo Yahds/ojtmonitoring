@@ -2,6 +2,7 @@
 requireLogin();
 $groups = groupRequirements(getRequirements($_SESSION['internid']));
 $versions = getRequirementVersions($_SESSION['internid']);
+$threads = getRemarks($_SESSION['internid']);
 $adviser = displayName(getInternProfile($_SESSION['internid'])['adviserName']);
 $title = 'Requirements';
 require __DIR__ . '/../views/header.php';
@@ -25,9 +26,8 @@ require __DIR__ . '/../views/header.php';
                 <?php endif; ?>
             </div>
             <?php require __DIR__ . '/../views/requirement-due.php'; ?>
-            <?php if ($requirement->remarks): ?>
-                <div class="remark"><?= e($adviser) ?>: “<?= e($requirement->remarks) ?>”</div>
-            <?php endif; ?>
+            <?php $kind = 'requirement'; $itemID = $requirement->reqID; $canWrite = isset($versions[$requirement->reqID]); ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
             <?php require __DIR__ . '/../views/requirement-history.php'; ?>
             <?php $buttonLabel = $requirement->status === 'REJECTED' ? 'Submit again' : 'Submit'; ?>
             <?php require __DIR__ . '/../views/requirement-form.php'; ?>
@@ -56,6 +56,8 @@ require __DIR__ . '/../views/header.php';
             <?php if ($requirement->internRemarks): ?>
                 <p class="note">Your note: <?= e($requirement->internRemarks) ?></p>
             <?php endif; ?>
+            <?php $kind = 'requirement'; $itemID = $requirement->reqID; $canWrite = isset($versions[$requirement->reqID]); ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
             <?php require __DIR__ . '/../views/requirement-history.php'; ?>
             <details>
                 <summary class="link-btn">Replace the file or change your note</summary>
@@ -83,9 +85,8 @@ require __DIR__ . '/../views/header.php';
                     · <a href="/student/requirements/file?reqid=<?= (int) $requirement->reqID ?>">View your file</a>
                 <?php endif; ?>
             </p>
-            <?php if ($requirement->remarks): ?>
-                <div class="remark"><?= e($adviser) ?>: “<?= e($requirement->remarks) ?>”</div>
-            <?php endif; ?>
+            <?php $kind = 'requirement'; $itemID = $requirement->reqID; $canWrite = isset($versions[$requirement->reqID]); ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
             <?php require __DIR__ . '/../views/requirement-history.php'; ?>
         </article>
     <?php endforeach; ?>

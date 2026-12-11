@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/review-decision
+include ../partials/remark-thread
 include ../partials/intern-header
 
 mixin journal(journal)
@@ -16,6 +17,7 @@ mixin journal(journal)
     if journal.file_path
       p
         a(href=`/adviser/journals/${journal.journalid}/file`) View journal file
+    +remarkThread(threads[`journal-${journal.journalid}`], 'journal', journal.journalid, journal.status !== 'PENDING')
     +reviewDecision(`/adviser/interns/${internId}/journals`, 'journalid', journal.journalid, journal.status, journal.remark)
 
 block content
