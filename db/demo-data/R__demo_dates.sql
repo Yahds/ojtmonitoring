@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS demo_clock (
 INSERT IGNORE INTO demo_clock (id, shifted_on)
 SELECT 1, COALESCE(DATE(MAX(installed_on)), CURDATE()) FROM flyway_schema_history WHERE version IN ('29.1', '33.1');
 
--- the newest thing that already happened, so no row moves past today and every row keeps its order
+-- the newest thing that already happened, so no row moves past today's date and every row keeps its order
 SET @newest = (SELECT MAX(d) FROM (
   SELECT MAX(GREATEST(COALESCE(evaluation_received_on, '1000-01-01'), COALESCE(finished_on, '1000-01-01'), COALESCE(withdrawn_on, '1000-01-01'))) d FROM interns
   UNION ALL SELECT MAX(deactivated_on) FROM advisers

@@ -241,6 +241,7 @@ class HttpTest extends TestCase
 
         $response = $this->request('POST', '/weekly-reports', [
             'csrf_token' => $token,
+            'shown_week' => $now['week'],
             'days' => [$firstDay => ['am_in' => '08:00', 'am_out' => '12:00']],
             'accomplishment' => 'Wrote tests',
         ]);

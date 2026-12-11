@@ -10,7 +10,7 @@ $deleting = $false
 function Invoke-Step([string]$what, [scriptblock]$step) {
     & $step
     if ($LASTEXITCODE -ne 0) {
-        if ($script:deleting) { throw "Restore stopped: $what failed. Put the old data back with: scripts\restore.ps1 $script:safety" }
+        if ($script:deleting) { throw "Restore stopped: $what failed. Put the old data back with: powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 `"$script:safety`"" }
         throw "Restore stopped: $what failed. Nothing changed."
     }
 }
