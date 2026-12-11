@@ -4,6 +4,11 @@ verify_csrf();
 
 $profile = getInternProfile($_SESSION['internid']);
 $now = currentWeekFor($_SESSION['internid'], $profile);
+$stale = staleWeekMessage($_SESSION['internid'], $now, (int) ($_POST['shown_week'] ?? 0));
+if ($stale !== null) {
+    flash('error', $stale);
+    redirect('/weekly-reports');
+}
 if ($now === null || $now['week'] === null) {
     flash('error', 'There is no week to report right now. A week opens on its Friday.');
     redirect('/weekly-reports');
@@ -41,7 +46,13 @@ if ($errors) {
 
 $fileName = $file && $file['error'] !== UPLOAD_ERR_NO_FILE ? saveUpload($file, 'nowork') : null;
 $letterName = $letter && $letter['error'] !== UPLOAD_ERR_NO_FILE ? saveUpload($letter, 'late') : null;
-submitNoWorkWeek($_SESSION['internid'], weekRow($now), $form['no_work_reason'], $form['details'], $fileName, $letterName);
+if (!submitNoWorkWeek($_SESSION['internid'], weekRow($now), $form['no_work_reason'], $form['details'], $fileName, $letterName)) {
+    foreach (array_filter([$fileName, $letterName]) as $name) {
+        unlink(UPLOAD_DIR . $name);
+    }
+    flash('error', "You already sent your week {$now['week']} report.");
+    redirect('/weekly-reports');
+}
 
 flash('success', "Your week {$now['week']} no-work report has been sent for your adviser's review.");
 redirect('/weekly-reports');

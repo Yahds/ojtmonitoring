@@ -241,6 +241,7 @@ class HttpTest extends TestCase
 
         $response = $this->request('POST', '/weekly-reports', [
             'csrf_token' => $token,
+            'shown_week' => $now['week'],
             'days' => [$firstDay => ['am_in' => '08:00', 'am_out' => '12:00']],
             'accomplishment' => 'Wrote tests',
         ]);
@@ -267,6 +268,38 @@ class HttpTest extends TestCase
         $this->assertStringContainsString('Choose why there was no work this week.', $response['body']);
         $this->assertStringContainsString('Office closed for the holiday', $response['body']);
         $this->assertStringContainsString('aria-current="page">No work this week', $response['body']);
+    }
+
+    public function testAWeeklyReportForAWeekThatIsNoLongerOpenIsNotSaved(): void
+    {
+        $now = $this->anaWithAnOpenWeek();
+        $this->logIn('2299003', '1234');
+        $token = $this->tokenFrom($this->request('GET', '/weekly-reports')['body']);
+        $before = getWeeklyReports($this->ana['internid']);
+
+        $response = $this->request('POST', '/weekly-reports', ['csrf_token' => $token, 'shown_week' => $now['week'] + 50, 'accomplishment' => 'old tab']);
+
+        $this->assertSame('/student/weekly-reports', $response['location']);
+        $this->assertStringContainsString('The week to report changed. Check it below and send again.', $this->request('GET', '/weekly-reports')['body']);
+        $this->assertEquals($before, getWeeklyReports($this->ana['internid']));
+    }
+
+    public function testANoWorkWeekSentTwiceIsSavedOnce(): void
+    {
+        $now = $this->anaWithAnOpenWeek();
+        $this->logIn('2299003', '1234');
+        $page = $this->request('GET', '/weekly-reports?week=no-work')['body'];
+        $form = ['csrf_token' => $this->tokenFrom($page), 'shown_week' => $now['week'], 'no_work_reason' => 'HOLIDAY', 'details' => 'Http test double click'];
+        try {
+            $this->assertSame(302, $this->request('POST', '/weekly-reports/no-work', $form)['status']);
+            $this->request('POST', '/weekly-reports/no-work', $form);
+
+            $this->assertStringContainsString("You already sent your week {$now['week']} report.", $this->request('GET', '/weekly-reports')['body']);
+            $saved = db()->execute_query("SELECT weeknumber FROM weeklyreports WHERE internid = ? AND workdescription = 'Http test double click'", [$this->ana['internid']])->fetch_all();
+            $this->assertSame([[$now['week']]], $saved);
+        } finally {
+            db()->execute_query("DELETE FROM weeklyreports WHERE internid = ? AND workdescription = 'Http test double click'", [$this->ana['internid']]);
+        }
     }
 
     public function testAWithdrawnInternOnlySeesTheWithdrawnPage(): void

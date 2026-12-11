@@ -47,6 +47,17 @@ function currentWeekFor($internID, array $profile): ?array
     return reportingWeek($profile['deployedOn'], getDueRules($profile['adviserid']), getReportedWeeks($internID), date('Y-m-d'));
 }
 
+// null when the form is for the open week; a second click finds its week already sent
+function staleWeekMessage($internID, ?array $now, int $shownWeek): ?string
+{
+    if ($shownWeek <= 0 || $shownWeek === ($now['week'] ?? null)) {
+        return null;
+    }
+    return in_array($shownWeek, getReportedWeeks($internID), true)
+        ? "You already sent your week $shownWeek report."
+        : 'The week to report changed. Check it below and send again.';
+}
+
 // a report sent again replaces the one that needed changes (no history kept).
 // it keeps the first send time, so fixing an on-time report doesn't make it late
 function replaceRejectedWeek(mysqli $db, $internID, int $week): string
@@ -61,29 +72,22 @@ function replaceRejectedWeek(mysqli $db, $internID, int $week): string
     return $rejected['submitted_at'] ?? date('Y-m-d H:i:s');
 }
 
-function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): void
+function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): bool
 {
-    $db = db();
-    $db->begin_transaction();
-    try {
+    return saveOnce(function (mysqli $db) use ($internID, $week, $reason, $details, $filePath, $lateLetter) {
         $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
         $db->execute_query(
             "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, kind, no_work_reason, hours, workdescription, file_path, late_letter_path, status, datesubmitted, submitted_at)
              VALUES (?, ?, ?, ?, 'NO_WORK', ?, 0, ?, ?, ?, 'PENDING', ?, ?)",
             [$internID, $week['number'], $week['start'], $week['due'], $reason, $details, $filePath, $lateLetter, date('Y-m-d'), $firstSent]
         );
-        $db->commit();
-    } catch (Throwable $error) {
-        $db->rollback();
-        throw $error;
-    }
+        return true;
+    }) ?? false;
 }
 
-function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): int
+function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): ?int
 {
-    $db = db();
-    $db->begin_transaction();
-    try {
+    return saveOnce(function (mysqli $db) use ($internID, $week, $days, $accomplishment, $supervisorName, $filePath, $absences, $lateLetter) {
         $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
         $db->execute_query(
             "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, hours, workdescription, supervisor_name, file_path, late_letter_path, status, datesubmitted, submitted_at)
@@ -103,12 +107,8 @@ function submitWeeklyReport($internID, array $week, array $days, string $accompl
                 [$reportID, $date, $absence['part'], $absence['reason'], $absence['proof_type'], $absence['proof_path']]
             );
         }
-        $db->commit();
         return $reportID;
-    } catch (Throwable $error) {
-        $db->rollback();
-        throw $error;
-    }
+    });
 }
 
 function getApprovedHours($internID): float
