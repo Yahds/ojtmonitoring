@@ -25,15 +25,12 @@ function getMonthlyJournalFile($internID, $journalID)
 // sending a month again replaces the journal that needed changes
 function submitJournal($internID, $monthnumber, $notes, $filePath): bool
 {
-    $db = db();
-    $db->begin_transaction();
-    try {
+    return saveOnce(function (mysqli $db) use ($internID, $monthnumber, $notes, $filePath) {
         $sent = $db->execute_query(
             "SELECT journalid, status FROM journals WHERE internid = ? AND monthnumber = ? FOR UPDATE",
             [$internID, $monthnumber]
         )->fetch_all(MYSQLI_ASSOC);
         if (array_filter($sent, fn ($journal) => $journal['status'] !== 'REJECTED')) {
-            $db->rollback();
             return false;
         }
         $db->execute_query("DELETE FROM journals WHERE internid = ? AND monthnumber = ? AND status = 'REJECTED'", [$internID, $monthnumber]);
@@ -41,13 +38,6 @@ function submitJournal($internID, $monthnumber, $notes, $filePath): bool
             "INSERT INTO journals (internid, monthnumber, notes, file_path, status, datesubmitted) VALUES (?, ?, ?, ?, 'PENDING', ?)",
             [$internID, $monthnumber, $notes, $filePath, date('Y-m-d')]
         );
-        $db->commit();
         return true;
-    } catch (Throwable $error) {
-        $db->rollback();
-        if (isSentTwice($error)) {
-            return false;
-        }
-        throw $error;
-    }
+    }) ?? false;
 }

@@ -1,12 +1,14 @@
 # puts a backup from scripts\backup.ps1 back: replaces the database and both upload folders.
-# run from the repo root while the app is running:
-#   powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 .notes\backups\2026-12-10-0930
+# run while the app is running:
+#   powershell -ExecutionPolicy Bypass -File scripts\restore.ps1 .notes\backups\2026-12-10-093000
 param([Parameter(Mandatory = $true)][string]$Folder)
 $ErrorActionPreference = 'Stop'
+$Folder = (Resolve-Path $Folder).Path
+Set-Location (Join-Path $PSScriptRoot '..')
 
 function Invoke-Step([string]$what, [scriptblock]$step) {
     & $step
-    if ($LASTEXITCODE -ne 0) { throw "Restore stopped: $what failed." }
+    if ($LASTEXITCODE -ne 0) { throw "Restore stopped: $what failed. $Folder was not fully restored." }
 }
 
 foreach ($file in 'database.sql', 'student-uploads.tgz', 'announcement-files.tgz') {
@@ -16,16 +18,26 @@ foreach ($file in 'database.sql', 'student-uploads.tgz', 'announcement-files.tgz
 $answer = Read-Host "This replaces the current database and uploads with $Folder. Type yes to go on"
 if ($answer -ne 'yes') { Write-Host 'Nothing changed.'; exit }
 
-Invoke-Step 'database copy' { docker compose cp (Join-Path $Folder 'database.sql') database:/tmp/database.sql }
-Invoke-Step 'database restore' { docker compose exec -T database sh -c 'MYSQL_PWD=$MYSQL_PASSWORD mysql -u$MYSQL_USER $MYSQL_DATABASE < /tmp/database.sql' }
+# a copy of what is there now, so a bad restore can be undone
+& (Join-Path $PSScriptRoot 'backup.ps1')
 
-Invoke-Step 'student uploads copy' { docker compose cp (Join-Path $Folder 'student-uploads.tgz') student-php:/tmp/student-uploads.tgz }
-Invoke-Step 'student uploads restore' { docker compose exec -T student-php sh -c 'find /var/www/uploads -mindepth 1 -delete && tar xzf /tmp/student-uploads.tgz -C /var/www/uploads' }
+try {
+    Invoke-Step 'database copy' { docker compose cp (Join-Path $Folder 'database.sql') database:/tmp/restore.sql }
+    Invoke-Step 'student uploads copy' { docker compose cp (Join-Path $Folder 'student-uploads.tgz') student-php:/tmp/restore-uploads.tgz }
+    Invoke-Step 'announcement files copy' { docker compose cp (Join-Path $Folder 'announcement-files.tgz') adviser-node:/tmp/restore-announcements.tgz }
 
-Invoke-Step 'announcement files copy' { docker compose cp (Join-Path $Folder 'announcement-files.tgz') adviser-node:/tmp/announcement-files.tgz }
-Invoke-Step 'announcement files restore' { docker compose exec -T adviser-node sh -c 'find /var/www/announcement-files -mindepth 1 -delete && tar xzf /tmp/announcement-files.tgz -C /var/www/announcement-files' }
+    # check all three before anything is deleted: a cut-off dump has no "Dump completed" last line
+    Invoke-Step 'database file check' { docker compose exec -T database sh -c 'tail -n 1 /tmp/restore.sql | grep -q Dump.completed' }
+    Invoke-Step 'student uploads check' { docker compose exec -T student-php sh -c 'tar tzf /tmp/restore-uploads.tgz > /dev/null' }
+    Invoke-Step 'announcement files check' { docker compose exec -T adviser-node sh -c 'tar tzf /tmp/restore-announcements.tgz > /dev/null' }
 
-docker compose exec -T database rm -f /tmp/database.sql
-docker compose exec -T student-php rm -f /tmp/student-uploads.tgz
-docker compose exec -T adviser-node rm -f /tmp/announcement-files.tgz
+    # an empty database first, so tables made after the backup don't stay behind
+    Invoke-Step 'database restore' { docker compose exec -T database sh -c 'export MYSQL_PWD=$MYSQL_PASSWORD && { echo DROP DATABASE $MYSQL_DATABASE\;; echo CREATE DATABASE $MYSQL_DATABASE\;; echo USE $MYSQL_DATABASE\;; cat /tmp/restore.sql; } | mysql -u$MYSQL_USER' }
+    Invoke-Step 'student uploads restore' { docker compose exec -T student-php sh -c 'find /var/www/uploads -mindepth 1 -delete && tar xzf /tmp/restore-uploads.tgz -C /var/www/uploads' }
+    Invoke-Step 'announcement files restore' { docker compose exec -T adviser-node sh -c 'find /var/www/announcement-files -mindepth 1 -delete && tar xzf /tmp/restore-announcements.tgz -C /var/www/announcement-files' }
+} finally {
+    docker compose exec -T database rm -f /tmp/restore.sql
+    docker compose exec -T student-php rm -f /tmp/restore-uploads.tgz
+    docker compose exec -T adviser-node rm -f /tmp/restore-announcements.tgz
+}
 Write-Host "Restored from $Folder"

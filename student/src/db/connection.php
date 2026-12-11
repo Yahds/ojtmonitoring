@@ -20,3 +20,27 @@ function db(): mysqli
     }
     return $connection;
 }
+
+// one transaction; a deadlock (1213) is tried once more, a duplicate key (1062, sent twice) returns null
+function saveOnce(callable $work): mixed
+{
+    $db = db();
+    for ($try = 1; ; $try++) {
+        $db->begin_transaction();
+        try {
+            $result = $work($db);
+            $db->commit();
+            return $result;
+        } catch (Throwable $error) {
+            $db->rollback();
+            $code = $error instanceof mysqli_sql_exception ? $error->getCode() : 0;
+            if ($code === 1213 && $try === 1) {
+                continue;
+            }
+            if ($code === 1062) {
+                return null;
+            }
+            throw $error;
+        }
+    }
+}

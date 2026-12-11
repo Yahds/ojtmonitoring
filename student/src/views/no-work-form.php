@@ -4,6 +4,7 @@ $error = fn (string $field) => isset($errors[$field]) ? '<span class="error" id=
 ?>
 <form class="form" action="/student/weekly-reports/no-work" method="post" enctype="multipart/form-data">
     <?= csrf_field() ?>
+    <input type="hidden" name="shown_week" value="<?= (int) $now['week'] ?>">
     <fieldset class="field"<?= isset($errors['no_work_reason']) ? ' aria-describedby="no_work_reason-error"' : '' ?>>
         <legend class="label">Why</legend>
         <?= $error('no_work_reason') ?>

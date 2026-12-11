@@ -61,40 +61,22 @@ function replaceRejectedWeek(mysqli $db, $internID, int $week): string
     return $rejected['submitted_at'] ?? date('Y-m-d H:i:s');
 }
 
-// two sends of the same week or month at once: the second hits the one-per-week/month key (1062),
-// or both wait on each other's lock and MySQL cancels one (1213). either way the other one saved it
-function isSentTwice(Throwable $error): bool
-{
-    return $error instanceof mysqli_sql_exception && in_array($error->getCode(), [1062, 1213], true);
-}
-
 function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): bool
 {
-    $db = db();
-    $db->begin_transaction();
-    try {
+    return saveOnce(function (mysqli $db) use ($internID, $week, $reason, $details, $filePath, $lateLetter) {
         $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
         $db->execute_query(
             "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, kind, no_work_reason, hours, workdescription, file_path, late_letter_path, status, datesubmitted, submitted_at)
              VALUES (?, ?, ?, ?, 'NO_WORK', ?, 0, ?, ?, ?, 'PENDING', ?, ?)",
             [$internID, $week['number'], $week['start'], $week['due'], $reason, $details, $filePath, $lateLetter, date('Y-m-d'), $firstSent]
         );
-        $db->commit();
         return true;
-    } catch (Throwable $error) {
-        $db->rollback();
-        if (isSentTwice($error)) {
-            return false;
-        }
-        throw $error;
-    }
+    }) ?? false;
 }
 
 function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): ?int
 {
-    $db = db();
-    $db->begin_transaction();
-    try {
+    return saveOnce(function (mysqli $db) use ($internID, $week, $days, $accomplishment, $supervisorName, $filePath, $absences, $lateLetter) {
         $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
         $db->execute_query(
             "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, hours, workdescription, supervisor_name, file_path, late_letter_path, status, datesubmitted, submitted_at)
@@ -114,15 +96,8 @@ function submitWeeklyReport($internID, array $week, array $days, string $accompl
                 [$reportID, $date, $absence['part'], $absence['reason'], $absence['proof_type'], $absence['proof_path']]
             );
         }
-        $db->commit();
         return $reportID;
-    } catch (Throwable $error) {
-        $db->rollback();
-        if (isSentTwice($error)) {
-            return null;
-        }
-        throw $error;
-    }
+    });
 }
 
 function getApprovedHours($internID): float

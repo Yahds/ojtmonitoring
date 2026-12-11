@@ -226,6 +226,34 @@ class StudentDataTest extends TestCase
         $this->assertSame('first tab', $reports[0]['workdescription']);
     }
 
+    public function testSaveOnceTriesADeadlockOnceMore(): void
+    {
+        $calls = 0;
+        $result = saveOnce(function () use (&$calls) {
+            $calls++;
+            if ($calls === 1) {
+                throw new mysqli_sql_exception('Deadlock found', 1213);
+            }
+            return 'saved';
+        });
+
+        $this->assertSame(['saved', 2], [$result, $calls]);
+    }
+
+    public function testSaveOnceGivesUpAfterASecondDeadlock(): void
+    {
+        $this->expectExceptionCode(1213);
+        saveOnce(fn () => throw new mysqli_sql_exception('Deadlock found', 1213));
+    }
+
+    public function testSaveOnceReturnsNullOnlyForADuplicate(): void
+    {
+        $this->assertNull(saveOnce(fn () => throw new mysqli_sql_exception('Duplicate entry', 1062)));
+
+        $this->expectExceptionCode(1452);
+        saveOnce(fn () => throw new mysqli_sql_exception('Cannot add or update a child row', 1452));
+    }
+
     public function testTheDatabaseRefusesASecondJournalForTheSameMonth(): void
     {
         submitJournal(self::JOSE, 1, 'first', null);

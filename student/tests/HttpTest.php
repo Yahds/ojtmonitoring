@@ -269,6 +269,24 @@ class HttpTest extends TestCase
         $this->assertStringContainsString('aria-current="page">No work this week', $response['body']);
     }
 
+    public function testANoWorkWeekSentTwiceIsSavedOnce(): void
+    {
+        $now = $this->anaWithAnOpenWeek();
+        $this->logIn('2299003', '1234');
+        $page = $this->request('GET', '/weekly-reports?week=no-work')['body'];
+        $form = ['csrf_token' => $this->tokenFrom($page), 'shown_week' => $now['week'], 'no_work_reason' => 'HOLIDAY', 'details' => 'Http test double click'];
+        try {
+            $this->assertSame(302, $this->request('POST', '/weekly-reports/no-work', $form)['status']);
+            $this->request('POST', '/weekly-reports/no-work', $form);
+
+            $this->assertStringContainsString("You already sent your week {$now['week']} report.", $this->request('GET', '/weekly-reports')['body']);
+            $saved = db()->execute_query("SELECT weeknumber FROM weeklyreports WHERE internid = ? AND workdescription = 'Http test double click'", [$this->ana['internid']])->fetch_all();
+            $this->assertSame([[$now['week']]], $saved);
+        } finally {
+            db()->execute_query("DELETE FROM weeklyreports WHERE internid = ? AND workdescription = 'Http test double click'", [$this->ana['internid']]);
+        }
+    }
+
     public function testAWithdrawnInternOnlySeesTheWithdrawnPage(): void
     {
         db()->execute_query("UPDATE interns SET status = 'WITHDRAWN' WHERE internid = 300");

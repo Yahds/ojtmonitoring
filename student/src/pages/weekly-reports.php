@@ -56,6 +56,7 @@ require __DIR__ . '/../views/header.php';
     <?php else: ?>
     <form class="form form-wide" action="/student/weekly-reports" method="post" enctype="multipart/form-data" data-time-record data-draft="weekly-draft-<?= (int) $_SESSION['internid'] ?>-<?= (int) $now['week'] ?>">
         <?= csrf_field() ?>
+        <input type="hidden" name="shown_week" value="<?= (int) $now['week'] ?>">
         <fieldset class="field" aria-describedby="<?= isset($errors['days']) ? 'days-error' : 'days-help' ?>">
             <legend class="label">Detailed time record</legend>
             <span class="help" id="days-help">Enter your morning and afternoon times separately, so lunch isn't counted. Leave a day empty if you didn't work.</span>
