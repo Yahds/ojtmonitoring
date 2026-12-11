@@ -5,12 +5,9 @@ verify_csrf();
 // week comes from the deploy date, not the form
 $profile = getInternProfile($_SESSION['internid']);
 $now = currentWeekFor($_SESSION['internid'], $profile);
-// a second click arrives after the first saved the week, so the open week has moved on
-$shownWeek = (int) ($_POST['shown_week'] ?? 0);
-if ($shownWeek > 0 && $shownWeek !== ($now['week'] ?? null)) {
-    flash('error', in_array($shownWeek, getReportedWeeks($_SESSION['internid']), true)
-        ? "You already sent your week $shownWeek report."
-        : 'The week to report changed. Check it below and send again.');
+$stale = staleWeekMessage($_SESSION['internid'], $now, (int) ($_POST['shown_week'] ?? 0));
+if ($stale !== null) {
+    flash('error', $stale);
     redirect('/weekly-reports');
 }
 if ($now === null || $now['week'] === null) {

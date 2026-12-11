@@ -269,6 +269,20 @@ class HttpTest extends TestCase
         $this->assertStringContainsString('aria-current="page">No work this week', $response['body']);
     }
 
+    public function testAWeeklyReportForAWeekThatIsNoLongerOpenIsNotSaved(): void
+    {
+        $now = $this->anaWithAnOpenWeek();
+        $this->logIn('2299003', '1234');
+        $token = $this->tokenFrom($this->request('GET', '/weekly-reports')['body']);
+        $before = getWeeklyReports($this->ana['internid']);
+
+        $response = $this->request('POST', '/weekly-reports', ['csrf_token' => $token, 'shown_week' => $now['week'] + 50, 'accomplishment' => 'old tab']);
+
+        $this->assertSame('/student/weekly-reports', $response['location']);
+        $this->assertStringContainsString('The week to report changed. Check it below and send again.', $this->request('GET', '/weekly-reports')['body']);
+        $this->assertEquals($before, getWeeklyReports($this->ana['internid']));
+    }
+
     public function testANoWorkWeekSentTwiceIsSavedOnce(): void
     {
         $now = $this->anaWithAnOpenWeek();

@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
 function Invoke-Step([string]$what, [scriptblock]$step) {
-    & $step
+    & $step | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Backup stopped: $what failed." }
 }
 
@@ -25,10 +25,12 @@ try {
     Invoke-Step 'announcement files' { docker compose exec -T adviser-node tar czf /tmp/announcement-files.tgz -C /var/www/announcement-files . }
     Invoke-Step 'announcement files copy' { docker compose cp adviser-node:/tmp/announcement-files.tgz "$folder/announcement-files.tgz" }
 } finally {
-    docker compose exec -T database rm -f /tmp/database.sql
-    docker compose exec -T student-php rm -f /tmp/student-uploads.tgz
-    docker compose exec -T adviser-node rm -f /tmp/announcement-files.tgz
+    docker compose exec -T database rm -f /tmp/database.sql | Out-Host
+    docker compose exec -T student-php rm -f /tmp/student-uploads.tgz | Out-Host
+    docker compose exec -T adviser-node rm -f /tmp/announcement-files.tgz | Out-Host
 }
 
-Get-ChildItem $folder | Select-Object Name, @{ Name = 'KB'; Expression = { [math]::Round($_.Length / 1KB) } }
+Get-ChildItem $folder | Format-Table Name, @{ Name = 'KB'; Expression = { [math]::Round($_.Length / 1KB) } } | Out-Host
 Write-Host "Saved in $folder"
+# the folder is the script's output, so restore.ps1 can name its safety copy
+(Resolve-Path $folder).Path

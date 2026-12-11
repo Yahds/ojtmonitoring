@@ -6,9 +6,13 @@ $ErrorActionPreference = 'Stop'
 $Folder = (Resolve-Path $Folder).Path
 Set-Location (Join-Path $PSScriptRoot '..')
 
+$deleting = $false
 function Invoke-Step([string]$what, [scriptblock]$step) {
     & $step
-    if ($LASTEXITCODE -ne 0) { throw "Restore stopped: $what failed. $Folder was not fully restored." }
+    if ($LASTEXITCODE -ne 0) {
+        if ($script:deleting) { throw "Restore stopped: $what failed. Put the old data back with: scripts\restore.ps1 $script:safety" }
+        throw "Restore stopped: $what failed. Nothing changed."
+    }
 }
 
 foreach ($file in 'database.sql', 'student-uploads.tgz', 'announcement-files.tgz') {
@@ -19,7 +23,7 @@ $answer = Read-Host "This replaces the current database and uploads with $Folder
 if ($answer -ne 'yes') { Write-Host 'Nothing changed.'; exit }
 
 # a copy of what is there now, so a bad restore can be undone
-& (Join-Path $PSScriptRoot 'backup.ps1')
+$safety = & (Join-Path $PSScriptRoot 'backup.ps1')
 
 try {
     Invoke-Step 'database copy' { docker compose cp (Join-Path $Folder 'database.sql') database:/tmp/restore.sql }
@@ -32,6 +36,7 @@ try {
     Invoke-Step 'announcement files check' { docker compose exec -T adviser-node sh -c 'tar tzf /tmp/restore-announcements.tgz > /dev/null' }
 
     # an empty database first, so tables made after the backup don't stay behind
+    $deleting = $true
     Invoke-Step 'database restore' { docker compose exec -T database sh -c 'export MYSQL_PWD=$MYSQL_PASSWORD && { echo DROP DATABASE $MYSQL_DATABASE\;; echo CREATE DATABASE $MYSQL_DATABASE\;; echo USE $MYSQL_DATABASE\;; cat /tmp/restore.sql; } | mysql -u$MYSQL_USER' }
     Invoke-Step 'student uploads restore' { docker compose exec -T student-php sh -c 'find /var/www/uploads -mindepth 1 -delete && tar xzf /tmp/restore-uploads.tgz -C /var/www/uploads' }
     Invoke-Step 'announcement files restore' { docker compose exec -T adviser-node sh -c 'find /var/www/announcement-files -mindepth 1 -delete && tar xzf /tmp/restore-announcements.tgz -C /var/www/announcement-files' }

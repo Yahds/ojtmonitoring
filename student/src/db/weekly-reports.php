@@ -47,6 +47,17 @@ function currentWeekFor($internID, array $profile): ?array
     return reportingWeek($profile['deployedOn'], getDueRules($profile['adviserid']), getReportedWeeks($internID), date('Y-m-d'));
 }
 
+// null when the form is for the open week; a second click finds its week already sent
+function staleWeekMessage($internID, ?array $now, int $shownWeek): ?string
+{
+    if ($shownWeek <= 0 || $shownWeek === ($now['week'] ?? null)) {
+        return null;
+    }
+    return in_array($shownWeek, getReportedWeeks($internID), true)
+        ? "You already sent your week $shownWeek report."
+        : 'The week to report changed. Check it below and send again.';
+}
+
 // a report sent again replaces the one that needed changes (no history kept).
 // it keeps the first send time, so fixing an on-time report doesn't make it late
 function replaceRejectedWeek(mysqli $db, $internID, int $week): string
