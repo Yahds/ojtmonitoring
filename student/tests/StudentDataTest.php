@@ -177,32 +177,58 @@ class StudentDataTest extends TestCase
         $this->assertEquals(0, getWeeklyReports(self::JOSE)[0]['late']);
     }
 
-    public function testAWeekThatNeedsChangesOpensAgainAndTheNewReportReplacesIt(): void
+    public function testAWeekThatNeedsChangesOpensAgainAndTheOldSendIsKeptAsAVersion(): void
     {
-        submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first try', 'Joel Bautista', null);
-        $this->db->query("UPDATE weeklyreports SET status = 'REJECTED', submitted_at = '2026-09-20 09:00:00' WHERE internid = " . self::JOSE);
+        $monday = ['2026-09-14' => ['am_in' => '08:00', 'am_out' => '12:00', 'pm_in' => null, 'pm_out' => null, 'hours' => 4.0]];
+        $flu = ['2026-09-16' => ['part' => 'DAY', 'reason' => 'Flu', 'proof_type' => 'MEDICAL', 'proof_path' => 'test-proof.pdf']];
+        $reportID = submitWeeklyReport(self::JOSE, self::WEEK_3, $monday, 'first try', 'Joel Bautista', 'test-first.pdf', $flu);
+        $this->db->query("UPDATE weeklyreports SET status = 'REJECTED', remark = 'wrong hours', submitted_at = '2026-09-20 09:00:00' WHERE internid = " . self::JOSE);
         $this->assertSame([], getReportedWeeks(self::JOSE));
 
-        submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'fixed', 'Joel Bautista', null);
+        $tuesday = ['2026-09-15' => ['am_in' => '08:00', 'am_out' => '11:00', 'pm_in' => null, 'pm_out' => null, 'hours' => 3.0]];
+        $this->assertSame($reportID, submitWeeklyReport(self::JOSE, self::WEEK_3, $tuesday, 'fixed', 'Joel Bautista', 'test-fixed.pdf'));
 
         $reports = getWeeklyReports(self::JOSE);
         $this->assertCount(1, $reports);
-        $this->assertSame(['fixed', 'PENDING', '2026-09-20 09:00:00'], [$reports[0]['workdescription'], $reports[0]['status'], $reports[0]['submitted_at']]);
+        $this->assertSame(['fixed', 'PENDING', null, '2026-09-20 09:00:00'], [$reports[0]['workdescription'], $reports[0]['status'], $reports[0]['remark'], $reports[0]['submitted_at']]);
         $this->assertEquals(0, $reports[0]['late'], 'it was on time the first time, so fixing it is not late');
         $this->assertSame([3], getReportedWeeks(self::JOSE));
+        $this->assertSame([['work_date' => '2026-09-15']], $this->db->query("SELECT work_date FROM weeklyreport_days WHERE reportid = $reportID")->fetch_all(MYSQLI_ASSOC));
+        $this->assertEquals(0, $reports[0]['absences']);
+
+        $versions = $this->db->query("SELECT versionid, version_no, workdescription, hours, file_path FROM weeklyreport_versions WHERE reportid = $reportID ORDER BY version_no")->fetch_all(MYSQLI_ASSOC);
+        $this->assertEquals([1, 'first try', '4.00', 'test-first.pdf'], [$versions[0]['version_no'], $versions[0]['workdescription'], $versions[0]['hours'], $versions[0]['file_path']]);
+        $this->assertEquals([2, 'fixed', '3.00', 'test-fixed.pdf'], [$versions[1]['version_no'], $versions[1]['workdescription'], $versions[1]['hours'], $versions[1]['file_path']]);
+        $first = $versions[0]['versionid'];
+        $this->assertSame([['work_date' => '2026-09-14', 'am_in' => '08:00:00']], $this->db->query("SELECT work_date, am_in FROM weeklyreport_version_days WHERE versionid = $first")->fetch_all(MYSQLI_ASSOC));
+        $this->assertSame([['absent_date' => '2026-09-16', 'proof_path' => 'test-proof.pdf']], $this->db->query("SELECT absent_date, proof_path FROM weeklyreport_version_absences WHERE versionid = $first")->fetch_all(MYSQLI_ASSOC));
+    }
+
+    public function testANoWorkWeekSentAgainIsKeptAsAVersionToo(): void
+    {
+        $week4 = ['number' => 4, 'start' => '2026-09-21', 'due' => '2026-09-28 12:00:00'];
+        $this->assertTrue(submitNoWorkWeek(self::JOSE, $week4, 'HOLIDAY', 'fiesta', null));
+        $this->db->query("UPDATE weeklyreports SET status = 'REJECTED' WHERE internid = " . self::JOSE);
+        $this->assertTrue(submitNoWorkWeek(self::JOSE, $week4, 'CLOSED', 'office closed', null));
+
+        $versions = $this->db->query("SELECT v.version_no, v.kind, v.no_work_reason FROM weeklyreport_versions v JOIN weeklyreports w ON w.reportid = v.reportid
+                                      WHERE w.internid = " . self::JOSE . " ORDER BY v.version_no")->fetch_all(MYSQLI_ASSOC);
+        $this->assertEquals([['version_no' => 1, 'kind' => 'NO_WORK', 'no_work_reason' => 'HOLIDAY'], ['version_no' => 2, 'kind' => 'NO_WORK', 'no_work_reason' => 'CLOSED']], $versions);
     }
 
     public function testAJournalMonthCanOnlyBeSentAgainAfterChangesAreAsked(): void
     {
-        $this->assertTrue(submitJournal(self::JOSE, 1, 'first', null));
+        $this->assertTrue(submitJournal(self::JOSE, 1, 'first', 'test-first.pdf'));
         $this->assertFalse(submitJournal(self::JOSE, 1, 'again while waiting', null));
 
-        $this->db->query("UPDATE journals SET status = 'REJECTED' WHERE internid = " . self::JOSE);
-        $this->assertTrue(submitJournal(self::JOSE, 1, 'fixed', null));
+        $this->db->query("UPDATE journals SET status = 'REJECTED', remark = 'add week 3' WHERE internid = " . self::JOSE);
+        $this->assertTrue(submitJournal(self::JOSE, 1, 'fixed', 'test-fixed.pdf'));
 
         $journals = getMonthlyJournals(self::JOSE);
         $this->assertCount(1, $journals);
-        $this->assertSame(['fixed', 'PENDING'], [$journals[0]['notes'], $journals[0]['status']]);
+        $this->assertSame(['fixed', 'PENDING', null], [$journals[0]['notes'], $journals[0]['status'], $journals[0]['remark']]);
+        $versions = $this->db->query("SELECT version_no, notes, file_path FROM journal_versions WHERE journalid = {$journals[0]['journalid']} ORDER BY version_no")->fetch_all(MYSQLI_ASSOC);
+        $this->assertEquals([['version_no' => 1, 'notes' => 'first', 'file_path' => 'test-first.pdf'], ['version_no' => 2, 'notes' => 'fixed', 'file_path' => 'test-fixed.pdf']], $versions);
     }
 
     public function testTheDatabaseRefusesASecondReportForTheSameWeek(): void

@@ -22,21 +22,34 @@ function getMonthlyJournalFile($internID, $journalID)
 }
 
 // false when the month was already sent and isn't waiting for changes.
-// sending a month again replaces the journal that needed changes
+// a month sent again keeps its row, and the old send stays as a version
 function submitJournal($internID, $monthnumber, $notes, $filePath): bool
 {
     return saveOnce(function (mysqli $db) use ($internID, $monthnumber, $notes, $filePath) {
         $sent = $db->execute_query(
             "SELECT journalid, status FROM journals WHERE internid = ? AND monthnumber = ? FOR UPDATE",
             [$internID, $monthnumber]
-        )->fetch_all(MYSQLI_ASSOC);
-        if (array_filter($sent, fn ($journal) => $journal['status'] !== 'REJECTED')) {
+        )->fetch_assoc();
+        if ($sent && $sent['status'] !== 'REJECTED') {
             return false;
         }
-        $db->execute_query("DELETE FROM journals WHERE internid = ? AND monthnumber = ? AND status = 'REJECTED'", [$internID, $monthnumber]);
+        if ($sent) {
+            $journalID = (int) $sent['journalid'];
+            $db->execute_query(
+                "UPDATE journals SET notes = ?, file_path = ?, status = 'PENDING', remark = NULL, datesubmitted = ? WHERE journalid = ?",
+                [$notes, $filePath, date('Y-m-d'), $journalID]
+            );
+        } else {
+            $db->execute_query(
+                "INSERT INTO journals (internid, monthnumber, notes, file_path, status, datesubmitted) VALUES (?, ?, ?, ?, 'PENDING', ?)",
+                [$internID, $monthnumber, $notes, $filePath, date('Y-m-d')]
+            );
+            $journalID = $db->insert_id;
+        }
+        $next = (int) $db->execute_query("SELECT COALESCE(MAX(version_no), 0) + 1 FROM journal_versions WHERE journalid = ?", [$journalID])->fetch_row()[0];
         $db->execute_query(
-            "INSERT INTO journals (internid, monthnumber, notes, file_path, status, datesubmitted) VALUES (?, ?, ?, ?, 'PENDING', ?)",
-            [$internID, $monthnumber, $notes, $filePath, date('Y-m-d')]
+            "INSERT INTO journal_versions (journalid, version_no, notes, file_path, submitted_at) VALUES (?, ?, ?, ?, ?)",
+            [$journalID, $next, $notes, $filePath, date('Y-m-d H:i:s')]
         );
         return true;
     }) ?? false;

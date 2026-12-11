@@ -117,16 +117,34 @@ async function fetchWeeklyReportFileForAdviser(reportID, adviserID) {
     return rows[0] ? rows[0].file_path : null;    
 }
 
-// excused weeks were decided when they were excused, so they can't be reviewed
+// excused weeks were decided when they were excused, so they can't be reviewed.
+// the decision is also saved on the newest version, so the history shows who decided what
 async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses) {
-    const [result] = await pool.query(
-        `UPDATE weeklyreports wr
-         JOIN interns i ON wr.internid = i.internid
-         SET wr.status = ?, wr.remark = ?
-         WHERE wr.reportid = ? AND wr.internid = ? AND i.adviserid = ? AND wr.status IN (?) AND wr.kind <> 'EXCUSED'`,
-        [decision, remark, reportID, internID, adviserID, fromStatuses]
-    );
-    return result.affectedRows;
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [result] = await connection.query(
+            `UPDATE weeklyreports wr
+             JOIN interns i ON wr.internid = i.internid
+             SET wr.status = ?, wr.remark = ?
+             WHERE wr.reportid = ? AND wr.internid = ? AND i.adviserid = ? AND wr.status IN (?) AND wr.kind <> 'EXCUSED'`,
+            [decision, remark, reportID, internID, adviserID, fromStatuses]
+        );
+        if (result.affectedRows === 1) {
+            await connection.query(
+                `UPDATE weeklyreport_versions SET decision = ?, remark = ?, reviewed_at = NOW(), reviewed_by = ?
+                 WHERE reportid = ? ORDER BY version_no DESC LIMIT 1`,
+                [decision, remark, adviserID, reportID]
+            );
+        }
+        await connection.commit();
+        return result.affectedRows;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 module.exports = {

@@ -58,29 +58,73 @@ function staleWeekMessage($internID, ?array $now, int $shownWeek): ?string
         : 'The week to report changed. Check it below and send again.';
 }
 
-// a report sent again replaces the one that needed changes (no history kept).
-// it keeps the first send time, so fixing an on-time report doesn't make it late
-function replaceRejectedWeek(mysqli $db, $internID, int $week): string
+// a week sent again after "needs changes" keeps its row, and the old send stays as a version.
+// the first send time stays too, so fixing an on-time report doesn't make it late.
+// null when the week was already sent and isn't waiting for changes (sent twice)
+function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
 {
-    $rejected = $db->execute_query(
-        "SELECT reportid, submitted_at FROM weeklyreports WHERE internid = ? AND weeknumber = ? AND status = 'REJECTED' FOR UPDATE",
-        [$internID, $week]
+    $sent = $db->execute_query(
+        "SELECT reportid, status FROM weeklyreports WHERE internid = ? AND weeknumber = ? FOR UPDATE",
+        [$internID, $week['number']]
     )->fetch_assoc();
-    if ($rejected) {
-        $db->execute_query("DELETE FROM weeklyreports WHERE reportid = ?", [$rejected['reportid']]);
+    if ($sent && $sent['status'] !== 'REJECTED') {
+        return null;
     }
-    return $rejected['submitted_at'] ?? date('Y-m-d H:i:s');
+    $fields = [$week['start'], $week['due'], $report['kind'], $report['no_work_reason'], $report['hours'], $report['workdescription'],
+               $report['supervisor_name'], $report['file_path'], $report['late_letter_path'], date('Y-m-d')];
+    if (!$sent) {
+        $db->execute_query(
+            "INSERT INTO weeklyreports (week_start, due_at, kind, no_work_reason, hours, workdescription, supervisor_name, file_path, late_letter_path, datesubmitted,
+                                        internid, weeknumber, status, submitted_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+            [...$fields, $internID, $week['number'], date('Y-m-d H:i:s')]
+        );
+        return $db->insert_id;
+    }
+    $db->execute_query(
+        "UPDATE weeklyreports SET week_start = ?, due_at = ?, kind = ?, no_work_reason = ?, hours = ?, workdescription = ?, supervisor_name = ?,
+                                  file_path = ?, late_letter_path = ?, datesubmitted = ?, status = 'PENDING', remark = NULL
+         WHERE reportid = ?",
+        [...$fields, $sent['reportid']]
+    );
+    $db->execute_query("DELETE FROM weeklyreport_days WHERE reportid = ?", [$sent['reportid']]);
+    $db->execute_query("DELETE FROM weeklyreport_absences WHERE reportid = ?", [$sent['reportid']]);
+    return (int) $sent['reportid'];
+}
+
+// copies what the week holds now, days and absences too, as its next version
+function addWeekVersion(mysqli $db, int $reportID): void
+{
+    $next = (int) $db->execute_query("SELECT COALESCE(MAX(version_no), 0) + 1 FROM weeklyreport_versions WHERE reportid = ?", [$reportID])->fetch_row()[0];
+    $db->execute_query(
+        "INSERT INTO weeklyreport_versions (reportid, version_no, kind, no_work_reason, hours, workdescription, supervisor_name, file_path, late_letter_path, submitted_at)
+         SELECT reportid, ?, kind, no_work_reason, hours, workdescription, supervisor_name, file_path, late_letter_path, ? FROM weeklyreports WHERE reportid = ?",
+        [$next, date('Y-m-d H:i:s'), $reportID]
+    );
+    $versionID = $db->insert_id;
+    $db->execute_query(
+        "INSERT INTO weeklyreport_version_days (versionid, work_date, am_in, am_out, pm_in, pm_out, hours)
+         SELECT ?, work_date, am_in, am_out, pm_in, pm_out, hours FROM weeklyreport_days WHERE reportid = ?",
+        [$versionID, $reportID]
+    );
+    $db->execute_query(
+        "INSERT INTO weeklyreport_version_absences (versionid, absent_date, part, reason, proof_type, proof_path)
+         SELECT ?, absent_date, part, reason, proof_type, proof_path FROM weeklyreport_absences WHERE reportid = ?",
+        [$versionID, $reportID]
+    );
 }
 
 function submitNoWorkWeek($internID, array $week, string $reason, string $details, ?string $filePath, ?string $lateLetter = null): bool
 {
     return saveOnce(function (mysqli $db) use ($internID, $week, $reason, $details, $filePath, $lateLetter) {
-        $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
-        $db->execute_query(
-            "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, kind, no_work_reason, hours, workdescription, file_path, late_letter_path, status, datesubmitted, submitted_at)
-             VALUES (?, ?, ?, ?, 'NO_WORK', ?, 0, ?, ?, ?, 'PENDING', ?, ?)",
-            [$internID, $week['number'], $week['start'], $week['due'], $reason, $details, $filePath, $lateLetter, date('Y-m-d'), $firstSent]
-        );
+        $reportID = saveWeek($db, $internID, $week, [
+            'kind' => 'NO_WORK', 'no_work_reason' => $reason, 'hours' => 0, 'workdescription' => $details,
+            'supervisor_name' => null, 'file_path' => $filePath, 'late_letter_path' => $lateLetter,
+        ]);
+        if ($reportID === null) {
+            return null;
+        }
+        addWeekVersion($db, $reportID);
         return true;
     }) ?? false;
 }
@@ -88,13 +132,13 @@ function submitNoWorkWeek($internID, array $week, string $reason, string $detail
 function submitWeeklyReport($internID, array $week, array $days, string $accomplishment, string $supervisorName, ?string $filePath, array $absences = [], ?string $lateLetter = null): ?int
 {
     return saveOnce(function (mysqli $db) use ($internID, $week, $days, $accomplishment, $supervisorName, $filePath, $absences, $lateLetter) {
-        $firstSent = replaceRejectedWeek($db, $internID, $week['number']);
-        $db->execute_query(
-            "INSERT INTO weeklyreports (internid, weeknumber, week_start, due_at, hours, workdescription, supervisor_name, file_path, late_letter_path, status, datesubmitted, submitted_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)",
-            [$internID, $week['number'], $week['start'], $week['due'], array_sum(array_column($days, 'hours')), $accomplishment, $supervisorName, $filePath, $lateLetter, date('Y-m-d'), $firstSent]
-        );
-        $reportID = $db->insert_id;
+        $reportID = saveWeek($db, $internID, $week, [
+            'kind' => 'WORK', 'no_work_reason' => null, 'hours' => array_sum(array_column($days, 'hours')), 'workdescription' => $accomplishment,
+            'supervisor_name' => $supervisorName, 'file_path' => $filePath, 'late_letter_path' => $lateLetter,
+        ]);
+        if ($reportID === null) {
+            return null;
+        }
         foreach ($days as $date => $day) {
             $db->execute_query(
                 "INSERT INTO weeklyreport_days (reportid, work_date, am_in, am_out, pm_in, pm_out, hours) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -107,6 +151,7 @@ function submitWeeklyReport($internID, array $week, array $days, string $accompl
                 [$reportID, $date, $absence['part'], $absence['reason'], $absence['proof_type'], $absence['proof_path']]
             );
         }
+        addWeekVersion($db, $reportID);
         return $reportID;
     });
 }

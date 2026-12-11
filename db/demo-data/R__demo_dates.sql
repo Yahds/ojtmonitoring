@@ -19,7 +19,11 @@ SET @newest = (SELECT MAX(d) FROM (
   UNION ALL SELECT MAX(GREATEST(COALESCE(datesubmitted, '1000-01-01'), COALESCE(submitted_at, '1000-01-01'))) FROM weeklyreports
   UNION ALL SELECT MAX(work_date) FROM weeklyreport_days
   UNION ALL SELECT MAX(absent_date) FROM weeklyreport_absences
+  UNION ALL SELECT MAX(GREATEST(submitted_at, COALESCE(reviewed_at, submitted_at))) FROM weeklyreport_versions
+  UNION ALL SELECT MAX(work_date) FROM weeklyreport_version_days
+  UNION ALL SELECT MAX(absent_date) FROM weeklyreport_version_absences
   UNION ALL SELECT MAX(datesubmitted) FROM journals
+  UNION ALL SELECT MAX(GREATEST(submitted_at, COALESCE(reviewed_at, submitted_at))) FROM journal_versions
   UNION ALL SELECT MAX(GREATEST(created_at, COALESCE(updated_at, created_at))) FROM announcements
   UNION ALL SELECT MAX(chosen_at) FROM intern_company_choices
   UNION ALL SELECT MAX(GREATEST(COALESCE(requested_at, '1000-01-01'), COALESCE(sent_at, '1000-01-01'), COALESCE(accepted_at, '1000-01-01'))) FROM endorsements
@@ -41,8 +45,12 @@ WHERE @days > 0;
 -- newest first, so a moved day never lands on a day of the same report that hasn't moved yet
 UPDATE weeklyreport_days SET work_date = work_date + INTERVAL @days DAY WHERE @days > 0 ORDER BY work_date DESC;
 UPDATE weeklyreport_absences SET absent_date = absent_date + INTERVAL @days DAY WHERE @days > 0 ORDER BY absent_date DESC;
+UPDATE weeklyreport_versions SET submitted_at = submitted_at + INTERVAL @days DAY, reviewed_at = reviewed_at + INTERVAL @days DAY WHERE @days > 0;
+UPDATE weeklyreport_version_days SET work_date = work_date + INTERVAL @days DAY WHERE @days > 0 ORDER BY work_date DESC;
+UPDATE weeklyreport_version_absences SET absent_date = absent_date + INTERVAL @days DAY WHERE @days > 0 ORDER BY absent_date DESC;
 UPDATE weekly_due_rules SET starts_on = starts_on + INTERVAL @days DAY WHERE @days > 0;
 UPDATE journals SET datesubmitted = datesubmitted + INTERVAL @days DAY WHERE @days > 0;
+UPDATE journal_versions SET submitted_at = submitted_at + INTERVAL @days DAY, reviewed_at = reviewed_at + INTERVAL @days DAY WHERE @days > 0;
 UPDATE announcements SET created_at = created_at + INTERVAL @days DAY, updated_at = updated_at + INTERVAL @days DAY WHERE @days > 0;
 UPDATE intern_company_choices SET chosen_at = chosen_at + INTERVAL @days DAY WHERE @days > 0;
 UPDATE endorsements SET start_date = start_date + INTERVAL @days DAY, requested_at = requested_at + INTERVAL @days DAY,

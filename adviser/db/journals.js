@@ -30,15 +30,33 @@ async function fetchJournalFileForAdviser(journalID, adviserID) {
     return rows[0] ? rows[0].file_path : null;
 }
 
+// the decision is also saved on the newest version
 async function updateJournalReview(journalID, internID, adviserID, decision, remark, fromStatuses) {
-    const [result] = await pool.query(
-        `UPDATE journals j
-         JOIN interns i ON j.internid = i.internid
-         SET j.status = ?, j.remark = ?
-         WHERE j.journalid = ? AND j.internid = ? AND i.adviserid = ? AND j.status IN (?)`,
-        [decision, remark, journalID, internID, adviserID, fromStatuses]
-    );
-    return result.affectedRows;
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [result] = await connection.query(
+            `UPDATE journals j
+             JOIN interns i ON j.internid = i.internid
+             SET j.status = ?, j.remark = ?
+             WHERE j.journalid = ? AND j.internid = ? AND i.adviserid = ? AND j.status IN (?)`,
+            [decision, remark, journalID, internID, adviserID, fromStatuses]
+        );
+        if (result.affectedRows === 1) {
+            await connection.query(
+                `UPDATE journal_versions SET decision = ?, remark = ?, reviewed_at = NOW(), reviewed_by = ?
+                 WHERE journalid = ? ORDER BY version_no DESC LIMIT 1`,
+                [decision, remark, adviserID, journalID]
+            );
+        }
+        await connection.commit();
+        return result.affectedRows;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 module.exports = {
