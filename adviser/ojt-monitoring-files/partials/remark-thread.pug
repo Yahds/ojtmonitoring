@@ -1,0 +1,25 @@
+//- messages on one item, oldest first, and a box to write one. canWrite is false until the intern sends the item
+mixin remarkThread(thread, kind, itemId, canWrite)
+  - const threadDecisions = { APPROVED: ['ok', 'Approved'], REJECTED: ['bad', 'Needs changes'], UNSUBMITTED: ['', 'Unsubmitted'] }
+  .thread
+    if thread && thread.length
+      ol.th-list
+        each row in thread
+          li.th-item(class=row.mine ? 'is-me' : '')
+            .th-bubble
+              .th-who
+                b= row.who
+                if threadDecisions[row.decision]
+                  span.th-dec(class=threadDecisions[row.decision][0])= threadDecisions[row.decision][1]
+              if row.body
+                p= row.body
+            span.th-date= row.created
+    if canWrite
+      form.th-compose(action=`/adviser/interns/${internId}/remarks` method='POST')
+        input(type='hidden' name='csrf_token' value=csrfToken)
+        input(type='hidden' name='kind' value=kind)
+        input(type='hidden' name='item_id' value=itemId)
+        .th-row
+          label.sr-only(for=`message-${kind}-${itemId}`) Message to #{intern.studentName}
+          textarea.input(id=`message-${kind}-${itemId}` name='body' rows='1' maxlength='1000' required placeholder='Write a message')
+          button.btn.btn-outline.btn-sm(type='submit') Send

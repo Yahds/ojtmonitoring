@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/review-decision
+include ../partials/remark-thread
 include ../partials/intern-header
 
 mixin notSentWeek(missing)
@@ -98,12 +99,13 @@ mixin weeklyReport(report)
       p
         a(href=`/adviser/weekly-reports/${report.reportid}/file`)= report.kind === 'NO_WORK' ? 'View proof' : 'View signed report'
     unless report.kind === 'EXCUSED'
-      +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.remark)
+      +remarkThread(threads[`week-${report.reportid}`], 'week', report.reportid, true)
+      +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.version)
 
 block content
   +internHeader(intern, 'weekly-reports')
   - const toReview = weeklyReports.filter(report => report.status === 'PENDING')
-  - const sentBack = weeklyReports.filter(report => report.status === 'REJECTED')
+  - const sentBack = weeklyReports.filter(report => report.status === 'REJECTED' || report.status === 'UNSUBMITTED')
   - const done = weeklyReports.filter(report => report.status === 'APPROVED')
 
   h2.section-title Needs your review · #{toReview.length}

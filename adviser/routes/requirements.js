@@ -1,20 +1,23 @@
 const express = require('express');
 const path = require('path');
 const { fetchRequirementsForReview, updateRequirementReview, fetchRequirementFile,
-    fetchRequirementVersions, fetchVersionFile, fetchInternForAdviser } = require('../db');
+    fetchRequirementVersions, fetchVersionFile, fetchInternForAdviser, fetchRemarks, markOpened } = require('../db');
 const { requireAdviser } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
+const { shownVersion, CHANGED_WHILE_OPEN, NOTHING_CHANGED } = require('../lib/review-handler');
 
 const router = express.Router();
 
 router.get("/interns/:internId/requirements", requireAdviser, async (req, res, next) => {
     try {
         const internId = req.params.internId;
-        const [intern, assignedRequirements] = await Promise.all([
+        const [intern, assignedRequirements, threads] = await Promise.all([
             fetchInternForAdviser(internId, req.session.adviserID),
             fetchRequirementsForReview(internId, req.session.adviserID),
+            fetchRemarks(internId, req.session.adviserID),
         ]);
         if (!intern) return next();
+        await markOpened('requirement', req.session.adviserID, { internID: internId });
 
         assignedRequirements.forEach(requirement => {
             if (requirement.datesubmitted) {
@@ -23,7 +26,7 @@ router.get("/interns/:internId/requirements", requireAdviser, async (req, res, n
         });
 
         res.render('pages/review-requirements', {
-            title: `Requirements · ${intern.studentName}`, intern, assignedRequirements, internId
+            title: `Requirements · ${intern.studentName}`, intern, assignedRequirements, threads, internId
         });
     } catch (error) {
         next(error);
@@ -48,7 +51,15 @@ function reviewHandler({ fromStatuses, notAllowed, auditAction, success }) {
                 return res.redirect(backTo);
             }
 
-            const changed = await updateRequirementReview(internId, reqid, req.session.adviserID, decision, remarks || null, fromStatuses);
+            const changed = await updateRequirementReview(internId, reqid, req.session.adviserID, decision, remarks || null, fromStatuses, shownVersion(req.body));
+            if (changed === 'changed') {
+                req.flash('error', CHANGED_WHILE_OPEN);
+                return res.redirect(backTo);
+            }
+            if (changed === 'same') {
+                req.flash('info', NOTHING_CHANGED);
+                return res.redirect(backTo);
+            }
             if (changed === 0) {
                 req.flash('error', notAllowed);
                 return res.redirect(backTo);
@@ -85,6 +96,7 @@ router.get("/interns/:internId/requirements/:reqid/file", requireAdviser, async 
         if (!filePath) {
             return res.status(404).send("File not found");
         }
+        await markOpened('requirement', req.session.adviserID, { internID: internId, itemID: reqid });
 
         const safePath = path.join('/var/www/uploads', path.basename(filePath));
         res.sendFile(safePath, (err) => {

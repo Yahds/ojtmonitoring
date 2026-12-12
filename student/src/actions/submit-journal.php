@@ -25,7 +25,7 @@ if ($error !== null) {
 $fileName = saveUpload($file, 'journal');
 if (!submitJournal($_SESSION['internid'], $month, $notes, $fileName)) {
     unlink(UPLOAD_DIR . $fileName);
-    flash('error', "You already sent your month $month journal. You can send it again only if your adviser asks for changes.");
+    flash('error', "You already sent your month $month journal. You can send it again only if your adviser asks for changes or you unsubmit it.");
     redirect('/journals');
 }
 

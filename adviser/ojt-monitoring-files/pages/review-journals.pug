@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/review-decision
+include ../partials/remark-thread
 include ../partials/intern-header
 
 mixin journal(journal)
@@ -16,12 +17,13 @@ mixin journal(journal)
     if journal.file_path
       p
         a(href=`/adviser/journals/${journal.journalid}/file`) View journal file
-    +reviewDecision(`/adviser/interns/${internId}/journals`, 'journalid', journal.journalid, journal.status, journal.remark)
+    +remarkThread(threads[`journal-${journal.journalid}`], 'journal', journal.journalid, true)
+    +reviewDecision(`/adviser/interns/${internId}/journals`, 'journalid', journal.journalid, journal.status, journal.version)
 
 block content
   +internHeader(intern, 'journals')
   - const toReview = journals.filter(journal => journal.status === 'PENDING')
-  - const sentBack = journals.filter(journal => journal.status === 'REJECTED')
+  - const sentBack = journals.filter(journal => journal.status === 'REJECTED' || journal.status === 'UNSUBMITTED')
   - const done = journals.filter(journal => journal.status === 'APPROVED')
 
   h2.section-title Needs your review · #{toReview.length}

@@ -3,7 +3,7 @@ const path = require('path');
 const {
     fetchWeeklyReportsForReview, fetchWeeklyReportDays, fetchWeeklyReportAbsences, fetchAbsenceProofForAdviser,
     updateWeeklyReportReview, fetchWeeklyReportFileForAdviser, fetchLateLetterForAdviser, fetchInternForAdviser,
-    fetchWeeklyDueRules, excuseWeek,
+    fetchWeeklyDueRules, excuseWeek, fetchRemarks, markOpened,
 } = require('../db');
 const { requireAdviser } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
@@ -31,14 +31,16 @@ router.get("/interns/:internId/weekly-reports", requireAdviser, async (req, res,
     try {
         const internId = req.params.internId;
         const adviserID = req.session.adviserID;
-        const [intern, weeklyReports, days, absences, dueRules] = await Promise.all([
+        const [intern, weeklyReports, days, absences, dueRules, threads] = await Promise.all([
             fetchInternForAdviser(internId, adviserID),
             fetchWeeklyReportsForReview(internId, adviserID),
             fetchWeeklyReportDays(internId, adviserID),
             fetchWeeklyReportAbsences(internId, adviserID),
             fetchWeeklyDueRules(adviserID),
+            fetchRemarks(internId, adviserID),
         ]);
         if (!intern) return next();
+        await markOpened('week', adviserID, { internID: internId });
         const notSent = notSentWeeks(intern, weeklyReports, dueRules).map(missing => ({
             ...missing, label: weekLabel(missing.range), dueLabel: dueLabel(missing.due), overdue: isPastNoon(missing.due),
         }));
@@ -50,7 +52,7 @@ router.get("/interns/:internId/weekly-reports", requireAdviser, async (req, res,
                 .filter(absence => absence.reportid === report.reportid)
                 .map(absence => ({ ...absence, part: ABSENCE_PARTS[absence.part], proof: PROOF_TYPES[absence.proof_type] }));
         });
-        res.render('pages/weekly-reports-review', { title: `Weekly reports · ${intern.studentName}`, intern, weeklyReports, notSent, internId });
+        res.render('pages/weekly-reports-review', { title: `Weekly reports · ${intern.studentName}`, intern, weeklyReports, notSent, threads, internId });
     } catch (error) {
         next(error);
     }
@@ -124,6 +126,7 @@ router.get("/weekly-reports/:reportId/file", requireAdviser, async (req, res, ne
         const reportId = req.params.reportId;
         const filePath = await fetchWeeklyReportFileForAdviser(reportId, req.session.adviserID);
         if (!filePath) return res.status(404).send("File not found");
+        await markOpened('week', req.session.adviserID, { itemID: reportId });
         sendUpload(res, filePath);
     } catch (error) {
         next(error);

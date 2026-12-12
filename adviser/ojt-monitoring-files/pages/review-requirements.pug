@@ -1,6 +1,7 @@
 extends ../layouts/main
 
 include ../partials/intern-header
+include ../partials/remark-thread
 
 mixin requirement(req)
   article.item
@@ -31,18 +32,16 @@ mixin requirement(req)
       a(href=`/adviser/interns/${internId}/requirements/${req.reqid}/deadline`) #{req.due ? 'Change deadline' : 'Set deadline'}
       if req.custom
         a(href=`/adviser/requirements/${req.reqid}/remove?from=${internId}`) Remove
+    +remarkThread(threads[`requirement-${req.reqid}`], 'requirement', req.reqid, req.versions > 0)
     if req.status === 'PENDING'
       p.meta Waiting for the intern to submit.
     else if req.status !== 'SUBMITTED'
-      if req.remarks
-        p.note
-          b Your remark:
-          |  #{req.remarks}
       details
-        summary.link-btn Change decision or remark
+        summary.link-btn Change decision
         form.form(action=`/adviser/interns/${internId}/requirements/change` method='POST')
           input(type='hidden' name='csrf_token' value=csrfToken)
           input(type='hidden' name='reqid' value=req.reqid)
+          input(type='hidden' name='version' value=req.versions)
           fieldset.field
             legend.label Decision
             label.check-row
@@ -52,8 +51,10 @@ mixin requirement(req)
               input(type='radio' name='decision' value='REJECTED' checked=req.status === 'REJECTED')
               | Needs changes
           .field
-            label(for=`change-remarks-${req.reqid}`) Your remark
-            textarea.input(id=`change-remarks-${req.reqid}` name='remarks' rows='2' maxlength='200')= req.remarks
+            label(for=`change-remarks-${req.reqid}`)
+              | New remark
+              span.muted  (optional)
+            textarea.input(id=`change-remarks-${req.reqid}` name='remarks' rows='2' maxlength='200')
           p.muted Needs changes unlocks the requirement, so the intern can submit again.
           .btn-row
             button.btn.btn-create.btn-sm(type='submit') Save changes
@@ -61,6 +62,7 @@ mixin requirement(req)
       form.form(action=`/adviser/interns/${internId}/requirements` method='POST')
         input(type='hidden' name='csrf_token' value=csrfToken)
         input(type='hidden' name='reqid' value=req.reqid)
+        input(type='hidden' name='version' value=req.versions)
         .field
           label(for=`remarks-${req.reqid}`) Your remark
           textarea.input(id=`remarks-${req.reqid}` name='remarks' rows='2' maxlength='200')

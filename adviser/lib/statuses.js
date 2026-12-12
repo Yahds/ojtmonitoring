@@ -16,6 +16,7 @@ const STATUSES = {
         PENDING: { label: 'Waiting for review', tag: 'tag-warn' },
         APPROVED: { label: 'Approved', tag: 'tag-ok' },
         REJECTED: { label: 'Needs changes', tag: 'tag-bad' },
+        UNSUBMITTED: { label: 'Unsubmitted', tag: '' },
     },
     deadline: {
         OVERDUE: { label: 'Overdue', tag: 'tag-bad' },
@@ -27,6 +28,7 @@ const STATUSES = {
         REPLACED: { label: 'Replaced', tag: '' },
         APPROVED: { label: 'Approved', tag: 'tag-ok' },
         REJECTED: { label: 'Needs changes', tag: 'tag-bad' },
+        UNSUBMITTED: { label: 'Unsubmitted', tag: '' },
     },
 };
 

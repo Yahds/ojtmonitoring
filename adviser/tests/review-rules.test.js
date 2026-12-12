@@ -115,11 +115,42 @@ test('journals follow the same rules', async () => {
     expect(row).toEqual({ status: 'APPROVED', remark: null });
 });
 
+test('a decision is saved on the newest version only, for reports and journals', async () => {
+    const reportId = await addReport('PENDING');
+    await pool.query(
+        `INSERT INTO weeklyreport_versions (reportid, version_no, kind, hours, submitted_at, decision, remark) VALUES
+         (?, 1, 'WORK', 8, '2026-09-14 09:00:00', 'REJECTED', 'wrong hours'), (?, 2, 'WORK', 8, '2026-09-15 09:00:00', NULL, NULL)`,
+        [reportId, reportId]
+    );
+    const journalId = await addJournal('PENDING');
+    await pool.query(
+        "INSERT INTO journal_versions (journalid, version_no, submitted_at, decision) VALUES (?, 1, '2026-10-01', 'REJECTED'), (?, 2, '2026-10-02', NULL)",
+        [journalId, journalId]
+    );
+
+    await decide('weekly-reports', { reportid: reportId, decision: 'APPROVED', remark: 'Good week' });
+    await decide('journals', { journalid: journalId, decision: 'APPROVED' });
+
+    const [reportVersions] = await pool.query(
+        'SELECT version_no, decision, remark, reviewed_by, reviewed_at IS NOT NULL AS reviewed FROM weeklyreport_versions WHERE reportid = ? ORDER BY version_no',
+        [reportId]
+    );
+    expect(reportVersions).toEqual([
+        { version_no: 1, decision: 'REJECTED', remark: 'wrong hours', reviewed_by: null, reviewed: 0 },
+        { version_no: 2, decision: 'APPROVED', remark: 'Good week', reviewed_by: adviser.adviserID, reviewed: 1 },
+    ]);
+    const [journalVersions] = await pool.query('SELECT version_no, decision, reviewed_by FROM journal_versions WHERE journalid = ? ORDER BY version_no', [journalId]);
+    expect(journalVersions).toEqual([
+        { version_no: 1, decision: 'REJECTED', reviewed_by: null },
+        { version_no: 2, decision: 'APPROVED', reviewed_by: adviser.adviserID },
+    ]);
+});
+
 test('the page shows the change form once a report is decided', async () => {
     await addReport('APPROVED');
 
     const page = await agent.get(`/adviser/interns/${internId}/weekly-reports`);
 
-    expect(page.text).toContain('Change decision or remark');
+    expect(page.text).toContain('Change decision');
     expect(page.text).not.toContain('value="APPROVED">Approve');
 });

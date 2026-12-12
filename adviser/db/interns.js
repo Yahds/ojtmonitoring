@@ -181,7 +181,7 @@ async function fetchInternSummaries(adviserID) {
                 DATE_FORMAT(i.deployed_on, '%Y-%m-%d') AS deployedOn, co.target_hours, ${APPROVED_HOURS} AS approvedHours,
                 (i.status = 'PENDING' AND e.status = 'ACCEPTED' AND e.companyid = i.companyid AND ir.status = 'APPROVED') = 1 AS readyToDeploy,
                 (SELECT GROUP_CONCAT(w.weeknumber) FROM weeklyreports w
-                 WHERE w.internid = i.internid AND w.status <> 'REJECTED') AS reportedWeeks
+                 WHERE w.internid = i.internid AND w.status NOT IN ('REJECTED', 'UNSUBMITTED')) AS reportedWeeks
          FROM interns i
          JOIN students s ON s.studentID = i.studentid
          JOIN courses co ON co.code = s.course

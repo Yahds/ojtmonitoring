@@ -1,25 +1,25 @@
-//- approve/reject while the item waits for review, then a change form once it's decided
-mixin reviewDecision(action, idField, id, status, remark)
+//- approve/reject while the item waits for review, then a change form once it's decided.
+//- the remark itself shows in the remark thread; a change adds a new remark there instead of editing the old one. version is the one shown, so a newer one isn't decided by mistake.
+//- an unsubmitted item has nothing to decide until the intern sends it again
+mixin reviewDecision(action, idField, id, status, version)
   if status === 'PENDING'
     form.form(action=action method='POST')
       input(type='hidden' name='csrf_token' value=csrfToken)
       input(type='hidden' name=idField value=id)
+      input(type='hidden' name='version' value=version)
       .field
         label(for=`remark-${id}`) Your remark
-        textarea.input(id=`remark-${id}` name='remark' rows='2' maxlength='255')= remark
+        textarea.input(id=`remark-${id}` name='remark' rows='2' maxlength='255')
       .btn-row
         button.btn.btn-create.btn-sm(type='submit' name='decision' value='APPROVED') Approve
         button.btn.btn-reject.btn-sm(type='submit' name='decision' value='REJECTED') Needs changes
-  else
-    if remark
-      p.note
-        b Your remark:
-        |  #{remark}
+  else if status !== 'UNSUBMITTED'
     details
-      summary.link-btn Change decision or remark
+      summary.link-btn Change decision
       form.form(action=`${action}/change` method='POST')
         input(type='hidden' name='csrf_token' value=csrfToken)
         input(type='hidden' name=idField value=id)
+        input(type='hidden' name='version' value=version)
         fieldset.field
           legend.label Decision
           label.check-row
@@ -29,8 +29,10 @@ mixin reviewDecision(action, idField, id, status, remark)
             input(type='radio' name='decision' value='REJECTED' checked=status === 'REJECTED')
             | Needs changes
         .field
-          label(for=`change-remark-${id}`) Your remark
-          textarea.input(id=`change-remark-${id}` name='remark' rows='2' maxlength='255')= remark
+          label(for=`change-remark-${id}`)
+            | New remark
+            span.muted  (optional)
+          textarea.input(id=`change-remark-${id}` name='remark' rows='2' maxlength='255')
         p.muted Needs changes lets the intern send it again.
         .btn-row
           button.btn.btn-create.btn-sm(type='submit') Save changes

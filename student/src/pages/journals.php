@@ -1,9 +1,13 @@
 <?php
 requireDeployed(true);
 $journals = getMonthlyJournals($_SESSION['internid']);
+$threads = getRemarks($_SESSION['internid']);
 $adviser = displayName(getInternProfile($_SESSION['internid'])['adviserName']);
-$needsChanges = array_column(array_filter($journals, fn ($journal) => $journal['status'] === 'REJECTED'), 'monthnumber');
-$nextMonth = $needsChanges ? min($needsChanges) : ($journals ? max(array_column($journals, 'monthnumber')) + 1 : 1);
+$monthsWith = fn (string $status) => array_column(array_filter($journals, fn ($journal) => $journal['status'] === $status), 'monthnumber');
+$needsChanges = $monthsWith('REJECTED');
+$unsubmitted = $monthsWith('UNSUBMITTED');
+$sendAgain = array_merge($needsChanges, $unsubmitted);
+$nextMonth = $sendAgain ? min($sendAgain) : ($journals ? max(array_column($journals, 'monthnumber')) + 1 : 1);
 $title = 'Journals';
 require __DIR__ . '/../views/header.php';
 ?>
@@ -17,6 +21,9 @@ require __DIR__ . '/../views/header.php';
         <?= csrf_field() ?>
         <?php if ($needsChanges): ?>
             <p class="note">Your adviser asked for changes on month <?= implode(', ', array_map('intval', $needsChanges)) ?>. Sending that month again replaces the journal that needed changes.</p>
+        <?php endif; ?>
+        <?php if ($unsubmitted): ?>
+            <p class="note">You unsubmitted month <?= implode(', ', array_map('intval', $unsubmitted)) ?>. Send it again when it is ready.</p>
         <?php endif; ?>
         <div class="field">
             <label for="monthnumber">Month number</label>
@@ -51,6 +58,9 @@ require __DIR__ . '/../views/header.php';
             </div>
             <p class="meta">
                 Submitted <?= e($journal['datesubmitted']) ?>
+                <?php if ($journal['status'] === 'PENDING' && $journal['adviser_opened_at'] !== null): ?>
+                    · Opened by <?= e($adviser) ?>
+                <?php endif; ?>
                 <?php if ($journal['file_path']): ?>
                     · <a href="/student/journals/file?journalid=<?= (int) $journal['journalid'] ?>">View your file</a>
                 <?php endif; ?>
@@ -58,8 +68,10 @@ require __DIR__ . '/../views/header.php';
             <?php if ($journal['notes']): ?>
                 <p class="note"><?= nl2br(e($journal['notes'])) ?></p>
             <?php endif; ?>
-            <?php if ($journal['remark']): ?>
-                <div class="remark"><?= e($adviser) ?>: “<?= e($journal['remark']) ?>”</div>
+            <?php $kind = 'journal'; $itemID = (int) $journal['journalid']; $canWrite = true; ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
+            <?php if ($journal['status'] === 'PENDING' && $journal['adviser_opened_at'] === null): ?>
+                <?php require __DIR__ . '/../views/unsubmit-form.php'; ?>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

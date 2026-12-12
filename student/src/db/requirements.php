@@ -8,13 +8,15 @@ function getRequirements($internID)
 {
     $rows = db()->execute_query(
         "SELECT ir.internid, ir.reqid, r.requirementname, ir.datesubmitted, ir.status, ir.remarks, ir.intern_remarks, ir.file_path,
+                ir.adviser_opened_at IS NOT NULL AS opened,
                 DATE_FORMAT(" . DUE_DATE . ", '%Y-%m-%d') AS due_date,
                 DATE_FORMAT(" . DUE_DATE . ", '%b %e, %Y') AS due_label,
                 CASE
                     WHEN " . DUE_DATE . " IS NULL THEN NULL
                     WHEN ir.status = 'PENDING' AND CURDATE() > " . DUE_DATE . " THEN 'OVERDUE'
                     WHEN DATE((SELECT MIN(v.submitted_at) FROM requirement_versions v
-                               WHERE v.internid = ir.internid AND v.reqid = ir.reqid)) > " . DUE_DATE . " THEN 'LATE'
+                               WHERE v.internid = ir.internid AND v.reqid = ir.reqid
+                                 AND (v.decision IS NULL OR v.decision <> 'UNSUBMITTED'))) > " . DUE_DATE . " THEN 'LATE'
                 END AS deadline
          FROM internrequirements ir
          JOIN requirements r ON r.reqid = ir.reqid
@@ -39,6 +41,7 @@ function getRequirements($internID)
         $row['due_date'],
         $row['due_label'],
         $row['deadline'],
+        (bool) $row['opened'],
     ), $rows);
 }
 
@@ -53,7 +56,8 @@ function getRequirementFile($internID, $reqID)
     return $row ? $row['file_path'] : null;
 }
 
-// an approved requirement is locked; every submit is saved as a new version, older ones stay
+// an approved requirement is locked; every submit is saved as a new version, older ones stay.
+// a new version is unopened again, so the adviser's page shows it as new
 function submitRequirement($internID, $reqID, $internRemarks, $filePath)
 {
     $db = db();
@@ -71,7 +75,8 @@ function submitRequirement($internID, $reqID, $internRemarks, $filePath)
         // a note without a new file keeps the current file; the old remark belongs to the old version
         $db->execute_query(
             "UPDATE internrequirements
-             SET intern_remarks = ?, file_path = COALESCE(?, file_path), status = 'SUBMITTED', datesubmitted = ?, remarks = NULL
+             SET intern_remarks = ?, file_path = COALESCE(?, file_path), status = 'SUBMITTED', datesubmitted = ?, remarks = NULL,
+                 adviser_opened_at = NULL
              WHERE internid = ? AND reqid = ?",
             [$internRemarks, $filePath, date('Y-m-d'), $internID, $reqID]
         );

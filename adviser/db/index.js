@@ -13,6 +13,7 @@ const endorsements = require('./endorsements');
 const review = require('./review');
 const companies = require('./companies');
 const department = require('./department');
+const remarks = require('./remarks');
 
 async function closeDatabase() {
     await sessionStore.close();
@@ -33,5 +34,6 @@ module.exports = {
     ...review,
     ...companies,
     ...department,
+    ...remarks,
     closeDatabase,
 };

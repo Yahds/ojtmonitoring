@@ -211,6 +211,19 @@ th:last-child, td:last-child { padding-right: 24px; }
 .todo b { display: block; font-size: 14.5px; font-weight: 600; }
 .todo .d { font-size: 13px; color: var(--muted); }
 .remark { margin-top: 6px; font-size: 13.5px; background: #fbf6e9; border-left: 3px solid var(--gold); padding: 6px 10px; border-radius: 4px; }
+/* remark thread: one bubble per message, the reader's own in a darker tint */
+.thread { display: grid; gap: 10px; margin-top: 8px; max-width: 75ch; }
+.th-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.th-bubble { display: inline-block; max-width: 100%; padding: 8px 12px 9px; border-radius: 16px; background: #f0f0f4; }
+.th-item.is-me .th-bubble { background: #ecebf6; }
+.th-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13.5px; }
+.th-dec { font-size: 12.5px; font-weight: 700; }
+.th-dec.ok { color: var(--green); }
+.th-dec.bad { color: var(--red); }
+.th-bubble p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
+.th-date { display: block; margin: 3px 0 0 12px; font-size: 12px; color: var(--muted); }
+.th-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.th-row textarea.input { min-height: 0; }
 .prog { display: grid; gap: 16px; }
 .prog .card { padding: 18px 20px; }
 .prog .big { font-size: 30px; font-weight: 800; color: var(--navy); line-height: 1.15; }

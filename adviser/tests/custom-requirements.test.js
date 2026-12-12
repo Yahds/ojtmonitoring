@@ -145,6 +145,19 @@ test('a requirement an intern already submitted cannot be removed', async () => 
     expect(await whoHas('Already sent')).toEqual([9900081, 9900082]);
 });
 
+test('a requirement an intern sent and then unsubmitted cannot be removed', async () => {
+    await add({ name: 'Taken back', audience: 'SECTION' });
+    const reqid = await reqidOf('Taken back');
+    // unsubmit puts the status back to PENDING, but the version stays
+    await pool.query("INSERT INTO requirement_versions (internid, reqid, version_no, decision) VALUES (?, ?, 1, 'UNSUBMITTED')", [first(), reqid]);
+
+    const confirm = await agent.get(`/adviser/requirements/${reqid}/remove`);
+    await agent.post('/adviser/requirements/remove').type('form').send({ csrf_token: csrfToken, reqid });
+
+    expect(confirm.text).toContain("can't be removed");
+    expect(await whoHas('Taken back')).toEqual([9900081, 9900082]);
+});
+
 test("a school requirement or another adviser's requirement has no remove page", async () => {
     const CURRICULUM_VITAE = 3;
 

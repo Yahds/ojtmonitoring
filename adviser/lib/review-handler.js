@@ -1,9 +1,17 @@
 const { audit } = require('./audit');
 
 const REMARK_MAX = 255;
+const CHANGED_WHILE_OPEN = 'This changed while you had it open. Check the newest version, then decide again.';
+const NOTHING_CHANGED = 'Nothing changed. Pick the other decision or write a new remark.';
+
+// the version number the decision form was showing; null when the form didn't send one
+function shownVersion(body) {
+    const version = Number(body.version);
+    return Number.isInteger(version) && version >= 1 ? version : null;
+}
 
 // one route for a weekly report or journal decision. update() returns how many rows changed,
-// so 0 means the item isn't this adviser's or isn't in one of fromStatuses
+// so 0 means the item isn't this adviser's or isn't in one of fromStatuses, and 'changed' means a newer version came in
 function reviewHandler({ page, idField, what, update, fromStatuses, notAllowed, auditAction, success }) {
     return async (req, res, next) => {
         try {
@@ -22,7 +30,15 @@ function reviewHandler({ page, idField, what, update, fromStatuses, notAllowed, 
                 return res.redirect(backTo);
             }
 
-            const changed = await update(id, internId, req.session.adviserID, decision, remark || null, fromStatuses);
+            const changed = await update(id, internId, req.session.adviserID, decision, remark || null, fromStatuses, shownVersion(req.body));
+            if (changed === 'changed') {
+                req.flash('error', CHANGED_WHILE_OPEN);
+                return res.redirect(backTo);
+            }
+            if (changed === 'same') {
+                req.flash('info', NOTHING_CHANGED);
+                return res.redirect(backTo);
+            }
             if (changed === 0) {
                 req.flash('error', notAllowed);
                 return res.redirect(backTo);
@@ -36,4 +52,4 @@ function reviewHandler({ page, idField, what, update, fromStatuses, notAllowed, 
     };
 }
 
-module.exports = { reviewHandler, REMARK_MAX };
+module.exports = { reviewHandler, shownVersion, REMARK_MAX, CHANGED_WHILE_OPEN, NOTHING_CHANGED };

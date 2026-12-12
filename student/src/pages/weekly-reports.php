@@ -1,6 +1,7 @@
 <?php
 requireDeployed(true);
 $reports = getWeeklyReports($_SESSION['internid']);
+$threads = getRemarks($_SESSION['internid']);
 $profile = getInternProfile($_SESSION['internid']);
 $adviser = displayName($profile['adviserName']);
 $supervisor = getSupervisor($_SESSION['internid']);
@@ -9,7 +10,7 @@ $now = currentWeekFor($_SESSION['internid'], $profile);
 $noWork = $noWork ?? ($_GET['week'] ?? '') === 'no-work';
 $late = isLate($now, new DateTimeImmutable());
 $sendingAgain = $now && $now['week'] !== null
-    ? current(array_filter($reports, fn ($report) => (int) $report['weeknumber'] === $now['week'] && $report['status'] === 'REJECTED'))
+    ? current(array_filter($reports, fn ($report) => (int) $report['weeknumber'] === $now['week'] && in_array($report['status'], SEND_AGAIN, true)))
     : false;
 $form = $form ?? ['days' => [], 'accomplishment' => '', 'absences' => []];
 $acceptsLetter = (bool) $profile['accepts_parent_letter'];
@@ -35,7 +36,9 @@ require __DIR__ . '/../views/header.php';
     <p class="meta"><?= e(weekLabel($now['range'])) ?><?= $profile['companyname'] ? ' · ' . e($profile['companyname']) : '' ?> · due <?= e($now['due']->format('l, M j')) ?>, 12 noon
         <?php if ($late): ?><span class="tag tag-bad">Late</span><?php endif; ?>
     </p>
-    <?php if ($sendingAgain): ?>
+    <?php if ($sendingAgain && $sendingAgain['status'] === 'UNSUBMITTED'): ?>
+        <p class="note">You unsubmitted this week. Send it again below.</p>
+    <?php elseif ($sendingAgain): ?>
         <div class="remark">
             <?= e($adviser) ?> asked for changes<?= $sendingAgain['remark'] ? ': “' . e($sendingAgain['remark']) . '”' : '.' ?>
             Send this week again below. It replaces the report that needed changes.
@@ -183,6 +186,10 @@ require __DIR__ . '/../views/header.php';
             if ($report['datesubmitted']) {
                 $meta[] = 'Submitted ' . e($report['datesubmitted']);
             }
+            $waiting = $report['status'] === 'PENDING' && $report['kind'] !== 'EXCUSED';
+            if ($waiting && $report['adviser_opened_at'] !== null) {
+                $meta[] = 'Opened by ' . e($adviser);
+            }
             if ($report['late_letter_path']) {
                 $meta[] = 'late letter attached';
             }
@@ -197,8 +204,13 @@ require __DIR__ . '/../views/header.php';
             <?php if ($report['workdescription']): ?>
                 <p class="note"><?= e($report['workdescription']) ?></p>
             <?php endif; ?>
-            <?php if ($report['remark']): ?>
+            <?php if ($report['kind'] === 'EXCUSED' && $report['remark']): ?>
                 <div class="remark"><?= e($adviser) ?>: “<?= e($report['remark']) ?>”</div>
+            <?php endif; ?>
+            <?php $kind = 'week'; $itemID = (int) $report['reportid']; $canWrite = $report['kind'] !== 'EXCUSED'; ?>
+            <?php require __DIR__ . '/../views/remark-thread.php'; ?>
+            <?php if ($waiting && $report['adviser_opened_at'] === null): ?>
+                <?php require __DIR__ . '/../views/unsubmit-form.php'; ?>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

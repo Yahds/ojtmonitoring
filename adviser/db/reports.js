@@ -1,4 +1,5 @@
 const { pool } = require('./pool');
+const { addRemark, changedSince, nothingNew } = require('./remarks');
 
 async function fetchWeeklyReportsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -16,6 +17,7 @@ async function fetchWeeklyReportsForReview(internID, adviserID) {
             wr.no_work_reason,
             wr.submitted_at > wr.due_at AS late,
             wr.late_letter_path,
+            (SELECT MAX(v.version_no) FROM weeklyreport_versions v WHERE v.reportid = wr.reportid) AS version,
             students.studentName
         FROM weeklyreports wr
         JOIN interns ON wr.internid = interns.internid
@@ -117,16 +119,45 @@ async function fetchWeeklyReportFileForAdviser(reportID, adviserID) {
     return rows[0] ? rows[0].file_path : null;    
 }
 
-// excused weeks were decided when they were excused, so they can't be reviewed
-async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses) {
-    const [result] = await pool.query(
-        `UPDATE weeklyreports wr
-         JOIN interns i ON wr.internid = i.internid
-         SET wr.status = ?, wr.remark = ?
-         WHERE wr.reportid = ? AND wr.internid = ? AND i.adviserid = ? AND wr.status IN (?) AND wr.kind <> 'EXCUSED'`,
-        [decision, remark, reportID, internID, adviserID, fromStatuses]
-    );
-    return result.affectedRows;
+// excused weeks were decided when they were excused, so they can't be reviewed.
+// the decision is also saved on the newest version, so the history shows who decided what,
+// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest,
+// 'same' when the decision stays and there is no new remark
+async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses, version = null) {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        if (await changedSince(connection, 'week', internID, reportID, adviserID, version)) {
+            await connection.rollback();
+            return 'changed';
+        }
+        if (await nothingNew(connection, 'week', internID, reportID, adviserID, decision, remark)) {
+            await connection.rollback();
+            return 'same';
+        }
+        const [result] = await connection.query(
+            `UPDATE weeklyreports wr
+             JOIN interns i ON wr.internid = i.internid
+             SET wr.status = ?, wr.remark = ?
+             WHERE wr.reportid = ? AND wr.internid = ? AND i.adviserid = ? AND wr.status IN (?) AND wr.kind <> 'EXCUSED'`,
+            [decision, remark, reportID, internID, adviserID, fromStatuses]
+        );
+        if (result.affectedRows === 1) {
+            await connection.query(
+                `UPDATE weeklyreport_versions SET decision = ?, remark = ?, reviewed_at = NOW(), reviewed_by = ?
+                 WHERE reportid = ? ORDER BY version_no DESC LIMIT 1`,
+                [decision, remark, adviserID, reportID]
+            );
+            await addRemark(connection, { kind: 'week', internID, itemID: reportID, adviserID, decision, body: remark });
+        }
+        await connection.commit();
+        return result.affectedRows;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 }
 
 module.exports = {
