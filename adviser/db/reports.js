@@ -1,5 +1,5 @@
 const { pool } = require('./pool');
-const { addRemark, changedSince } = require('./remarks');
+const { addRemark, changedSince, nothingNew } = require('./remarks');
 
 async function fetchWeeklyReportsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -121,7 +121,8 @@ async function fetchWeeklyReportFileForAdviser(reportID, adviserID) {
 
 // excused weeks were decided when they were excused, so they can't be reviewed.
 // the decision is also saved on the newest version, so the history shows who decided what,
-// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest
+// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest,
+// 'same' when the decision stays and there is no new remark
 async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses, version = null) {
     const connection = await pool.getConnection();
     try {
@@ -129,6 +130,10 @@ async function updateWeeklyReportReview(reportID, internID, adviserID, decision,
         if (await changedSince(connection, 'week', internID, reportID, adviserID, version)) {
             await connection.rollback();
             return 'changed';
+        }
+        if (await nothingNew(connection, 'week', internID, reportID, adviserID, decision, remark)) {
+            await connection.rollback();
+            return 'same';
         }
         const [result] = await connection.query(
             `UPDATE weeklyreports wr

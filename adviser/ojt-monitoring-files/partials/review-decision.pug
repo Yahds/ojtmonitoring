@@ -1,7 +1,7 @@
 //- approve/reject while the item waits for review, then a change form once it's decided.
 //- the remark itself shows in the remark thread; a change adds a new remark there instead of editing the old one. version is the one shown, so a newer one isn't decided by mistake.
 //- an unsubmitted item has nothing to decide until the intern sends it again
-mixin reviewDecision(action, idField, id, status, remark, version)
+mixin reviewDecision(action, idField, id, status, version)
   if status === 'PENDING'
     form.form(action=action method='POST')
       input(type='hidden' name='csrf_token' value=csrfToken)
@@ -9,7 +9,7 @@ mixin reviewDecision(action, idField, id, status, remark, version)
       input(type='hidden' name='version' value=version)
       .field
         label(for=`remark-${id}`) Your remark
-        textarea.input(id=`remark-${id}` name='remark' rows='2' maxlength='255')= remark
+        textarea.input(id=`remark-${id}` name='remark' rows='2' maxlength='255')
       .btn-row
         button.btn.btn-create.btn-sm(type='submit' name='decision' value='APPROVED') Approve
         button.btn.btn-reject.btn-sm(type='submit' name='decision' value='REJECTED') Needs changes

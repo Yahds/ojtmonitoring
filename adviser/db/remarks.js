@@ -56,6 +56,19 @@ const OPENABLE = {
     journal: { table: 'journals', waiting: 'PENDING', id: 'journalid' },
 };
 
+// a change with the same decision and no new remark would only repeat the old one, so it isn't saved.
+// call it inside the transaction, after changedSince
+async function nothingNew(db, kind, internID, itemID, adviserID, decision, remark) {
+    if (remark !== null) return false;
+    const { table, id } = OPENABLE[kind];
+    const [[item]] = await db.query(
+        `SELECT t.status FROM ${table} t JOIN interns i ON i.internid = t.internid
+         WHERE t.internid = ? AND t.${id} = ? AND i.adviserid = ? FOR UPDATE`,
+        [internID, itemID, adviserID]
+    );
+    return Boolean(item) && item.status === decision;
+}
+
 // the adviser saw the waiting items on the intern's page, or opened one item's file.
 // after this the intern can't unsubmit them. Give internID, itemID or both
 async function markOpened(kind, adviserID, { internID = null, itemID = null }) {
@@ -106,4 +119,4 @@ async function fetchRemarks(internID, adviserID) {
     return threads;
 }
 
-module.exports = { MESSAGE_MAX, addRemark, addAdviserMessage, fetchRemarks, changedSince, markOpened };
+module.exports = { MESSAGE_MAX, addRemark, addAdviserMessage, fetchRemarks, changedSince, nothingNew, markOpened };

@@ -66,7 +66,7 @@ function staleWeekMessage($internID, ?array $now, int $shownWeek): ?string
 
 // a week sent again after "needs changes" or Unsubmit keeps its row, and the old send stays as a version.
 // the first send time stays too, so fixing an on-time report doesn't make it late.
-// after Unsubmit it doesn't: the intern took that send back, so the new send time counts.
+// a send the intern unsubmitted doesn't count, so after Unsubmit the earliest send still counting is used, or now
 // null when the week was already sent and can't be sent again (sent twice)
 function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
 {
@@ -93,7 +93,7 @@ function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
                                   file_path = ?, late_letter_path = ?, datesubmitted = ?, status = 'PENDING', remark = NULL, adviser_opened_at = NULL,
                                   submitted_at = COALESCE(?, submitted_at)
          WHERE reportid = ?",
-        [...$fields, $sent['status'] === 'UNSUBMITTED' ? date('Y-m-d H:i:s') : null, $sent['reportid']]
+        [...$fields, $sent['status'] === 'UNSUBMITTED' ? firstCountedSend($db, (int) $sent['reportid']) : null, $sent['reportid']]
     );
     $db->execute_query("DELETE FROM weeklyreport_days WHERE reportid = ?", [$sent['reportid']]);
     $db->execute_query("DELETE FROM weeklyreport_absences WHERE reportid = ?", [$sent['reportid']]);
@@ -101,6 +101,15 @@ function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
 }
 
 // copies what the week holds now, days and absences too, as its next version
+function firstCountedSend(mysqli $db, int $reportID): string
+{
+    $first = $db->execute_query(
+        "SELECT MIN(submitted_at) FROM weeklyreport_versions WHERE reportid = ? AND (decision IS NULL OR decision <> 'UNSUBMITTED')",
+        [$reportID]
+    )->fetch_row()[0];
+    return $first ?? date('Y-m-d H:i:s');
+}
+
 function addWeekVersion(mysqli $db, int $reportID): void
 {
     $next = (int) $db->execute_query("SELECT COALESCE(MAX(version_no), 0) + 1 FROM weeklyreport_versions WHERE reportid = ?", [$reportID])->fetch_row()[0];

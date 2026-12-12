@@ -1,5 +1,5 @@
 const { pool } = require('./pool');
-const { addRemark, changedSince } = require('./remarks');
+const { addRemark, changedSince, nothingNew } = require('./remarks');
 
 async function fetchJournalsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -33,7 +33,8 @@ async function fetchJournalFileForAdviser(journalID, adviserID) {
 }
 
 // the decision is also saved on the newest version and added to the remark thread.
-// 'changed' when the version the adviser had open is no longer the newest
+// 'changed' when the version the adviser had open is no longer the newest,
+// 'same' when the decision stays and there is no new remark
 async function updateJournalReview(journalID, internID, adviserID, decision, remark, fromStatuses, version = null) {
     const connection = await pool.getConnection();
     try {
@@ -41,6 +42,10 @@ async function updateJournalReview(journalID, internID, adviserID, decision, rem
         if (await changedSince(connection, 'journal', internID, journalID, adviserID, version)) {
             await connection.rollback();
             return 'changed';
+        }
+        if (await nothingNew(connection, 'journal', internID, journalID, adviserID, decision, remark)) {
+            await connection.rollback();
+            return 'same';
         }
         const [result] = await connection.query(
             `UPDATE journals j

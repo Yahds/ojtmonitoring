@@ -1,5 +1,5 @@
 const { pool } = require('./pool');
-const { addRemark, changedSince } = require('./remarks');
+const { addRemark, changedSince, nothingNew } = require('./remarks');
 
 // the deadline that applies: one set for this intern, else for their section, else for all the adviser's sections
 const DEADLINE_JOINS = `
@@ -224,7 +224,8 @@ async function removeOwnRequirement(reqID, adviserID) {
 
 // a first decision needs a SUBMITTED requirement, a change needs an APPROVED or REJECTED one;
 // the decision is also kept on the latest version, so older versions keep their own remark,
-// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest
+// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest,
+// 'same' when the decision stays and there is no new remark
 async function updateRequirementReview(internID, reqID, adviserID, decision, remarks, fromStatuses = ['SUBMITTED'], version = null) {
     const connection = await pool.getConnection();
     try {
@@ -232,6 +233,10 @@ async function updateRequirementReview(internID, reqID, adviserID, decision, rem
         if (await changedSince(connection, 'requirement', internID, reqID, adviserID, version)) {
             await connection.rollback();
             return 'changed';
+        }
+        if (await nothingNew(connection, 'requirement', internID, reqID, adviserID, decision, remarks)) {
+            await connection.rollback();
+            return 'same';
         }
         const [result] = await connection.query(
             `UPDATE internrequirements ir

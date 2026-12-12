@@ -199,3 +199,18 @@ test('a message with kind sent as a list is refused, not saved on the wrong item
     const [rows] = await pool.query('SELECT remarkid FROM item_remarks WHERE internid = ?', [internId]);
     expect(rows).toEqual([]);
 });
+
+test('a change with the same decision and no new remark keeps the old remark and adds nothing to the thread', async () => {
+    const reportId = await addReport(internId, 1, 'REJECTED', 1, 'REJECTED');
+    await pool.query("UPDATE weeklyreports SET remark = 'missing signature' WHERE reportid = ?", [reportId]);
+    await pool.query("UPDATE weeklyreport_versions SET remark = 'missing signature' WHERE reportid = ?", [reportId]);
+
+    await agent.post(`/adviser/interns/${internId}/weekly-reports/change`).type('form')
+        .send({ csrf_token: csrfToken, reportid: reportId, decision: 'REJECTED', remark: '', version: 1 });
+
+    const [[week]] = await pool.query('SELECT w.remark, v.remark AS versionRemark FROM weeklyreports w JOIN weeklyreport_versions v ON v.reportid = w.reportid WHERE w.reportid = ?', [reportId]);
+    expect(week).toEqual({ remark: 'missing signature', versionRemark: 'missing signature' });
+    const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM item_remarks WHERE reportid = ?', [reportId]);
+    expect(total).toBe(0);
+    expect((await agent.get(`/adviser/interns/${internId}/weekly-reports`)).text).toContain('Nothing changed.');
+});

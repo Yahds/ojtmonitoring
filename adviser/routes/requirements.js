@@ -4,7 +4,7 @@ const { fetchRequirementsForReview, updateRequirementReview, fetchRequirementFil
     fetchRequirementVersions, fetchVersionFile, fetchInternForAdviser, fetchRemarks, markOpened } = require('../db');
 const { requireAdviser } = require('../middleware/auth');
 const { audit } = require('../lib/audit');
-const { shownVersion, CHANGED_WHILE_OPEN } = require('../lib/review-handler');
+const { shownVersion, CHANGED_WHILE_OPEN, NOTHING_CHANGED } = require('../lib/review-handler');
 
 const router = express.Router();
 
@@ -54,6 +54,10 @@ function reviewHandler({ fromStatuses, notAllowed, auditAction, success }) {
             const changed = await updateRequirementReview(internId, reqid, req.session.adviserID, decision, remarks || null, fromStatuses, shownVersion(req.body));
             if (changed === 'changed') {
                 req.flash('error', CHANGED_WHILE_OPEN);
+                return res.redirect(backTo);
+            }
+            if (changed === 'same') {
+                req.flash('info', NOTHING_CHANGED);
                 return res.redirect(backTo);
             }
             if (changed === 0) {

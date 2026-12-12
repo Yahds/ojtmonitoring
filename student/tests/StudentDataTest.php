@@ -298,6 +298,19 @@ class StudentDataTest extends TestCase
         $this->assertSame(1, (int) getWeeklyReports(self::JOSE)[0]['late']);
     }
 
+    public function testUnsubmittingASecondSendKeepsTheFirstOnTimeSend(): void
+    {
+        $reportID = submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first try', 'Joel Bautista', null);
+        $this->db->query("UPDATE weeklyreports SET submitted_at = '2026-09-20 09:00:00', status = 'REJECTED' WHERE reportid = $reportID");
+        $this->db->query("UPDATE weeklyreport_versions SET submitted_at = '2026-09-20 09:00:00', decision = 'REJECTED' WHERE reportid = $reportID");
+        submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'second try', 'Joel Bautista', null);
+        unsubmitItem(self::JOSE, 'week', $reportID);
+
+        submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'third try', 'Joel Bautista', null);
+
+        $this->assertSame(0, (int) getWeeklyReports(self::JOSE)[0]['late']);
+    }
+
     public function testTheDatabaseRefusesASecondReportForTheSameWeek(): void
     {
         submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first', 'Joel Bautista', null);

@@ -2,6 +2,7 @@ const { audit } = require('./audit');
 
 const REMARK_MAX = 255;
 const CHANGED_WHILE_OPEN = 'This changed while you had it open. Check the newest version, then decide again.';
+const NOTHING_CHANGED = 'Nothing changed. Pick the other decision or write a new remark.';
 
 // the version number the decision form was showing; null when the form didn't send one
 function shownVersion(body) {
@@ -34,6 +35,10 @@ function reviewHandler({ page, idField, what, update, fromStatuses, notAllowed, 
                 req.flash('error', CHANGED_WHILE_OPEN);
                 return res.redirect(backTo);
             }
+            if (changed === 'same') {
+                req.flash('info', NOTHING_CHANGED);
+                return res.redirect(backTo);
+            }
             if (changed === 0) {
                 req.flash('error', notAllowed);
                 return res.redirect(backTo);
@@ -47,4 +52,4 @@ function reviewHandler({ page, idField, what, update, fromStatuses, notAllowed, 
     };
 }
 
-module.exports = { reviewHandler, shownVersion, REMARK_MAX, CHANGED_WHILE_OPEN };
+module.exports = { reviewHandler, shownVersion, REMARK_MAX, CHANGED_WHILE_OPEN, NOTHING_CHANGED };
