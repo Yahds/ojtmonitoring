@@ -151,6 +151,6 @@ test('the page shows the change form once a report is decided', async () => {
 
     const page = await agent.get(`/adviser/interns/${internId}/weekly-reports`);
 
-    expect(page.text).toContain('Change decision or remark');
+    expect(page.text).toContain('Change decision');
     expect(page.text).not.toContain('value="APPROVED">Approve');
 });

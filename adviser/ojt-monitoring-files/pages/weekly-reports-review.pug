@@ -99,7 +99,7 @@ mixin weeklyReport(report)
       p
         a(href=`/adviser/weekly-reports/${report.reportid}/file`)= report.kind === 'NO_WORK' ? 'View proof' : 'View signed report'
     unless report.kind === 'EXCUSED'
-      +remarkThread(threads[`week-${report.reportid}`], 'week', report.reportid, report.status !== 'PENDING')
+      +remarkThread(threads[`week-${report.reportid}`], 'week', report.reportid, true)
       +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.remark, report.version)
 
 block content

@@ -2,6 +2,7 @@
 requireDeployed(true);
 $journals = getMonthlyJournals($_SESSION['internid']);
 $threads = getRemarks($_SESSION['internid']);
+$adviser = displayName(getInternProfile($_SESSION['internid'])['adviserName']);
 $monthsWith = fn (string $status) => array_column(array_filter($journals, fn ($journal) => $journal['status'] === $status), 'monthnumber');
 $needsChanges = $monthsWith('REJECTED');
 $unsubmitted = $monthsWith('UNSUBMITTED');
@@ -58,7 +59,7 @@ require __DIR__ . '/../views/header.php';
             <p class="meta">
                 Submitted <?= e($journal['datesubmitted']) ?>
                 <?php if ($journal['status'] === 'PENDING' && $journal['adviser_opened_at'] !== null): ?>
-                    · Opened by your adviser
+                    · Opened by <?= e($adviser) ?>
                 <?php endif; ?>
                 <?php if ($journal['file_path']): ?>
                     · <a href="/student/journals/file?journalid=<?= (int) $journal['journalid'] ?>">View your file</a>

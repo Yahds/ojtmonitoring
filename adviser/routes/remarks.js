@@ -10,8 +10,9 @@ const PAGES = { requirement: 'requirements', week: 'weekly-reports', journal: 'j
 router.post('/interns/:internId/remarks', requireAdviser, async (req, res, next) => {
     try {
         const { internId } = req.params;
-        const { kind } = req.body;
-        const page = Object.hasOwn(PAGES, kind) ? PAGES[kind] : 'requirements';
+        // a hand-made form can send kind[]=..., which hasOwn would read as the same text
+        const kind = typeof req.body.kind === 'string' && Object.hasOwn(PAGES, req.body.kind) ? req.body.kind : null;
+        const page = kind ? PAGES[kind] : 'requirements';
         const backTo = `/adviser/interns/${internId}/${page}`;
         const itemId = Number(req.body.item_id);
         const body = typeof req.body.body === 'string' ? req.body.body.trim() : '';
@@ -20,7 +21,7 @@ router.post('/interns/:internId/remarks', requireAdviser, async (req, res, next)
             req.flash('error', `Write your message, up to ${MESSAGE_MAX} characters.`);
             return res.redirect(backTo);
         }
-        if (!Object.hasOwn(PAGES, kind) || !Number.isInteger(itemId) || itemId < 1
+        if (!kind || !Number.isInteger(itemId) || itemId < 1
             || !await addAdviserMessage(kind, internId, itemId, req.session.adviserID, body)) {
             req.flash('error', 'That item was not found, or the intern has not sent it yet.');
             return res.redirect(backTo);

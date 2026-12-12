@@ -17,7 +17,7 @@ mixin journal(journal)
     if journal.file_path
       p
         a(href=`/adviser/journals/${journal.journalid}/file`) View journal file
-    +remarkThread(threads[`journal-${journal.journalid}`], 'journal', journal.journalid, journal.status !== 'PENDING')
+    +remarkThread(threads[`journal-${journal.journalid}`], 'journal', journal.journalid, true)
     +reviewDecision(`/adviser/interns/${internId}/journals`, 'journalid', journal.journalid, journal.status, journal.remark, journal.version)
 
 block content

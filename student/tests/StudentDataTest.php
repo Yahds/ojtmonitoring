@@ -286,6 +286,18 @@ class StudentDataTest extends TestCase
         $this->assertEquals([['version_no' => 1, 'decision' => 'UNSUBMITTED'], ['version_no' => 2, 'decision' => null]], $versions);
     }
 
+    public function testAWeekSentAgainAfterUnsubmitUsesTheNewSendTimeForLate(): void
+    {
+        $reportID = submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'placeholder', 'Joel Bautista', null);
+        // the first send was on time: before the Monday noon due time
+        $this->db->query("UPDATE weeklyreports SET submitted_at = '2026-09-20 09:00:00' WHERE reportid = $reportID");
+        unsubmitItem(self::JOSE, 'week', $reportID);
+
+        submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'the real report', 'Joel Bautista', null);
+
+        $this->assertSame(1, (int) getWeeklyReports(self::JOSE)[0]['late']);
+    }
+
     public function testTheDatabaseRefusesASecondReportForTheSameWeek(): void
     {
         submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first', 'Joel Bautista', null);

@@ -15,7 +15,8 @@ function getRequirements($internID)
                     WHEN " . DUE_DATE . " IS NULL THEN NULL
                     WHEN ir.status = 'PENDING' AND CURDATE() > " . DUE_DATE . " THEN 'OVERDUE'
                     WHEN DATE((SELECT MIN(v.submitted_at) FROM requirement_versions v
-                               WHERE v.internid = ir.internid AND v.reqid = ir.reqid)) > " . DUE_DATE . " THEN 'LATE'
+                               WHERE v.internid = ir.internid AND v.reqid = ir.reqid
+                                 AND (v.decision IS NULL OR v.decision <> 'UNSUBMITTED'))) > " . DUE_DATE . " THEN 'LATE'
                 END AS deadline
          FROM internrequirements ir
          JOIN requirements r ON r.reqid = ir.reqid

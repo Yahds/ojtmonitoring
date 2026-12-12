@@ -12,8 +12,11 @@ function newestVersion(kind, internID, itemID) {
         return [`SELECT MAX(v.version_no) FROM weeklyreport_versions v JOIN weeklyreports w ON w.reportid = v.reportid
                  WHERE w.internid = ? AND v.reportid = ?`, [internID, itemID]];
     }
-    return [`SELECT MAX(v.version_no) FROM journal_versions v JOIN journals j ON j.journalid = v.journalid
-             WHERE j.internid = ? AND v.journalid = ?`, [internID, itemID]];
+    if (kind === 'journal') {
+        return [`SELECT MAX(v.version_no) FROM journal_versions v JOIN journals j ON j.journalid = v.journalid
+                 WHERE j.internid = ? AND v.journalid = ?`, [internID, itemID]];
+    }
+    throw new Error(`Unknown item kind: ${kind}`);
 }
 
 // db is the pool or a connection inside a transaction. Ownership is checked by the caller.
@@ -37,9 +40,12 @@ const NEWEST_VERSION = {
 };
 
 // true when the version the adviser had open is no longer the one to decide on:
-// the intern sent a newer one or unsubmitted it. No version (an old form) skips the check
+// the intern sent a newer one or unsubmitted it. No version (an old form) skips the check.
+// the item row stays locked until the decision is saved, so a resend waits instead of slipping in between
 async function changedSince(db, kind, internID, itemID, adviserID, version) {
     if (version === null) return false;
+    const { table, id } = OPENABLE[kind];
+    await db.query(`SELECT 1 FROM ${table} WHERE internid = ? AND ${id} = ? FOR UPDATE`, [internID, itemID]);
     const [[newest]] = await db.query(`${NEWEST_VERSION[kind]} ORDER BY v.version_no DESC LIMIT 1`, [internID, itemID, adviserID]);
     return Boolean(newest) && (newest.version_no !== version || newest.decision === 'UNSUBMITTED');
 }
@@ -66,7 +72,7 @@ async function markOpened(kind, adviserID, { internID = null, itemID = null }) {
 
 // a message without a decision; false when the intern isn't this adviser's or the item was never sent
 async function addAdviserMessage(kind, internID, itemID, adviserID, body) {
-    if (!ITEM_COLUMNS[kind]) return false;
+    if (typeof kind !== 'string' || !Object.hasOwn(ITEM_COLUMNS, kind)) return false;
     const [versionSql, versionParams] = newestVersion(kind, internID, itemID);
     const [[row]] = await pool.query(
         `SELECT (${versionSql}) AS version FROM interns WHERE internid = ? AND adviserid = ?`,

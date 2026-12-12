@@ -6,12 +6,14 @@ const DEADLINE_JOINS = `
     LEFT JOIN requirement_deadlines ds ON ds.adviserid = i.adviserid AND ds.reqid = ir.reqid AND ds.classcode = s.classcode
     LEFT JOIN requirement_deadlines da ON da.adviserid = i.adviserid AND da.reqid = ir.reqid AND da.classcode = ''`;
 const DUE_DATE = 'COALESCE(ir.due_date, ds.due_date, da.due_date)';
-// overdue = not sent yet and the deadline has passed; late = first sent after the deadline
+// overdue = not sent yet and the deadline has passed; late = first sent after the deadline.
+// a send the intern unsubmitted doesn't count as sent
 const DEADLINE_STATE = `CASE
     WHEN ${DUE_DATE} IS NULL THEN NULL
     WHEN ir.status = 'PENDING' AND CURDATE() > ${DUE_DATE} THEN 'OVERDUE'
     WHEN DATE((SELECT MIN(v.submitted_at) FROM requirement_versions v
-               WHERE v.internid = ir.internid AND v.reqid = ir.reqid)) > ${DUE_DATE} THEN 'LATE'
+               WHERE v.internid = ir.internid AND v.reqid = ir.reqid
+                 AND (v.decision IS NULL OR v.decision <> 'UNSUBMITTED'))) > ${DUE_DATE} THEN 'LATE'
 END`;
 
 async function fetchRequirementsForReview(internID, adviserID) {
@@ -180,7 +182,9 @@ async function addRequirement(adviserID, { name, audience, internID, classcode, 
 async function fetchOwnRequirement(reqID, adviserID) {
     const [[row]] = await pool.query(
         `SELECT r.reqid, r.requirementname, r.audience, r.audience_classcode,
-                COUNT(ir.internid) AS interns, CAST(COALESCE(SUM(ir.status <> 'PENDING'), 0) AS UNSIGNED) AS sent
+                COUNT(ir.internid) AS interns,
+                CAST(COALESCE(SUM(ir.status <> 'PENDING' OR EXISTS (SELECT 1 FROM requirement_versions v
+                                                                    WHERE v.internid = ir.internid AND v.reqid = ir.reqid)), 0) AS UNSIGNED) AS sent
          FROM requirements r
          LEFT JOIN internrequirements ir ON ir.reqid = r.reqid
          WHERE r.reqid = ? AND r.created_by = ?
@@ -190,7 +194,8 @@ async function fetchOwnRequirement(reqID, adviserID) {
     return row || null;
 }
 
-// removable only while no intern has sent anything for it; the rows are locked so a submit can't slip in between
+// removable only while no intern has sent anything for it, even a send they unsubmitted (it is back to PENDING
+// but has versions and maybe a thread); the rows are locked so a submit can't slip in between
 async function removeOwnRequirement(reqID, adviserID) {
     const connection = await pool.getConnection();
     try {
@@ -200,7 +205,8 @@ async function removeOwnRequirement(reqID, adviserID) {
             [reqID, adviserID]
         );
         const [rows] = await connection.query('SELECT status FROM internrequirements WHERE reqid = ? FOR UPDATE', [reqID]);
-        if (!owned || rows.some(row => row.status !== 'PENDING')) {
+        const [[versions]] = await connection.query('SELECT COUNT(*) AS sent FROM requirement_versions WHERE reqid = ?', [reqID]);
+        if (!owned || versions.sent > 0 || rows.some(row => row.status !== 'PENDING')) {
             await connection.rollback();
             return false;
         }

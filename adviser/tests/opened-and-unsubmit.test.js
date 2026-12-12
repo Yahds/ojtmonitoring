@@ -6,6 +6,7 @@ const { createTestAdviser, deleteTestAdviser, loginAs, csrfTokenFrom } = require
 const STUDENT_ID = 9900086;
 const OTHER_STUDENT_ID = 9900087;
 const CHANGED = 'This changed while you had it open. Check the newest version, then decide again.';
+const APPLICATION_LETTER = 1;
 
 let adviser;
 let otherAdviser;
@@ -25,16 +26,22 @@ beforeAll(async () => {
     internId = intern.insertId;
     const [other] = await pool.query("INSERT INTO interns (adviserid, studentid, status, deployed_on) VALUES (?, ?, 'ACTIVE', '2026-09-01')", [otherAdviser.adviserID, OTHER_STUDENT_ID]);
     otherInternId = other.insertId;
+    await pool.query("INSERT INTO internrequirements (internid, reqid, status) VALUES (?, ?, 'PENDING')", [internId, APPLICATION_LETTER]);
     agent = await loginAs(app, adviser.email);
     csrfToken = await csrfTokenFrom(agent, `/adviser/interns/${internId}/journals`);
 });
 
 afterEach(async () => {
     await pool.query('DELETE FROM weeklyreports WHERE internid IN (?, ?)', [internId, otherInternId]);
+    await pool.query('DELETE FROM journals WHERE internid IN (?, ?)', [internId, otherInternId]);
+    await pool.query('DELETE FROM requirement_versions WHERE internid = ?', [internId]);
+    await pool.query('DELETE FROM item_remarks WHERE internid = ?', [internId]);
+    await pool.query("UPDATE internrequirements SET status = 'PENDING', due_date = NULL, adviser_opened_at = NULL WHERE internid = ?", [internId]);
 });
 
 afterAll(async () => {
     await pool.query('DELETE FROM audit_log WHERE actor_adviser_id = ?', [adviser.adviserID]);
+    await pool.query('DELETE FROM internrequirements WHERE internid = ?', [internId]);
     await pool.query('DELETE FROM interns WHERE internid IN (?, ?)', [internId, otherInternId]);
     await pool.query('DELETE FROM students WHERE studentID IN (?, ?)', [STUDENT_ID, OTHER_STUDENT_ID]);
     await deleteTestAdviser(adviser.adviserID);
@@ -99,5 +106,96 @@ test('a report the intern unsubmitted can\'t be decided and shows no decision fo
     const page = await agent.get(`/adviser/interns/${internId}/weekly-reports`);
     expect(page.text).toContain(CHANGED);
     expect(page.text).toContain('Unsubmitted');
-    expect(page.text).not.toContain('Change decision or remark');
+    expect(page.text).not.toContain('Change decision');
+});
+
+// a sent journal for month 1 with the given number of versions; the newest one gets newestDecision
+async function addJournal(status, versions = 1, newestDecision = null) {
+    const [journal] = await pool.query(
+        "INSERT INTO journals (internid, monthnumber, file_path, status) VALUES (?, 1, 'test-opened-journal.pdf', ?)",
+        [internId, status]
+    );
+    for (let number = 1; number <= versions; number++) {
+        await pool.query(
+            "INSERT INTO journal_versions (journalid, version_no, submitted_at, decision) VALUES (?, ?, '2026-09-30 09:00:00', ?)",
+            [journal.insertId, number, number === versions ? newestDecision : 'REJECTED']
+        );
+    }
+    return journal.insertId;
+}
+
+// the requirement as the student app leaves it: status plus versions sent on the given days
+async function sendRequirement(status, sentOn, newestDecision = null) {
+    await pool.query('UPDATE internrequirements SET status = ? WHERE internid = ? AND reqid = ?', [status, internId, APPLICATION_LETTER]);
+    for (const [i, day] of sentOn.entries()) {
+        await pool.query(
+            'INSERT INTO requirement_versions (internid, reqid, version_no, submitted_at, decision) VALUES (?, ?, ?, ?, ?)',
+            [internId, APPLICATION_LETTER, i + 1, `${day} 09:00:00`, i === sentOn.length - 1 ? newestDecision : 'UNSUBMITTED']
+        );
+    }
+}
+
+async function requirementStatus() {
+    const [[row]] = await pool.query('SELECT status FROM internrequirements WHERE internid = ? AND reqid = ?', [internId, APPLICATION_LETTER]);
+    return row.status;
+}
+
+test('a journal or requirement decision on an older version is refused, the newest one is saved', async () => {
+    const journalId = await addJournal('PENDING', 2);
+    const decideJournal = version => agent.post(`/adviser/interns/${internId}/journals`).type('form')
+        .send({ csrf_token: csrfToken, journalid: journalId, decision: 'APPROVED', remark: '', version });
+    await decideJournal(1);
+    expect((await pool.query('SELECT status FROM journals WHERE journalid = ?', [journalId]))[0][0].status).toBe('PENDING');
+    await decideJournal(2);
+    expect((await pool.query('SELECT status FROM journals WHERE journalid = ?', [journalId]))[0][0].status).toBe('APPROVED');
+
+    await sendRequirement('SUBMITTED', ['2026-09-01', '2026-09-02']);
+    const decideRequirement = version => agent.post(`/adviser/interns/${internId}/requirements`).type('form')
+        .send({ csrf_token: csrfToken, reqid: APPLICATION_LETTER, decision: 'APPROVED', remarks: '', version });
+    await decideRequirement(1);
+    expect(await requirementStatus()).toBe('SUBMITTED');
+    expect((await agent.get(`/adviser/interns/${internId}/requirements`)).text).toContain(CHANGED);
+    await decideRequirement(2);
+    expect(await requirementStatus()).toBe('APPROVED');
+});
+
+test('an unsubmitted journal can\'t be decided', async () => {
+    const journalId = await addJournal('UNSUBMITTED', 1, 'UNSUBMITTED');
+
+    await agent.post(`/adviser/interns/${internId}/journals`).type('form')
+        .send({ csrf_token: csrfToken, journalid: journalId, decision: 'APPROVED', remark: '', version: 1 });
+
+    expect((await pool.query('SELECT status FROM journals WHERE journalid = ?', [journalId]))[0][0].status).toBe('UNSUBMITTED');
+});
+
+test('downloading a file marks only that item as opened', async () => {
+    const opened = await addJournal('PENDING');
+    await pool.query("UPDATE journals SET monthnumber = 2 WHERE journalid = ?", [opened]);
+    const notOpened = await addJournal('PENDING');
+
+    await agent.get(`/adviser/journals/${opened}/file`);
+
+    const [rows] = await pool.query('SELECT journalid, adviser_opened_at IS NOT NULL AS opened FROM journals WHERE internid = ? ORDER BY journalid', [internId]);
+    expect(rows).toEqual([{ journalid: opened, opened: 1 }, { journalid: notOpened, opened: 0 }]);
+});
+
+test('a send the intern unsubmitted doesn\'t count when checking if a requirement was late', async () => {
+    await pool.query("UPDATE internrequirements SET due_date = '2026-09-10' WHERE internid = ? AND reqid = ?", [internId, APPLICATION_LETTER]);
+    await sendRequirement('SUBMITTED', ['2026-09-05', '2026-09-20']);
+
+    const page = await agent.get(`/adviser/interns/${internId}/requirements`);
+
+    expect(page.text).toContain('Sent late');
+});
+
+test('a message with kind sent as a list is refused, not saved on the wrong item', async () => {
+    // before the fix the journal's version was looked up and the message saved as a requirement with that id
+    const journalId = await addJournal('PENDING');
+
+    const res = await agent.post(`/adviser/interns/${internId}/remarks`).type('form')
+        .send(`csrf_token=${encodeURIComponent(csrfToken)}&kind[]=requirement&item_id=${journalId}&body=hello`);
+
+    expect(res.status).toBe(302);
+    const [rows] = await pool.query('SELECT remarkid FROM item_remarks WHERE internid = ?', [internId]);
+    expect(rows).toEqual([]);
 });

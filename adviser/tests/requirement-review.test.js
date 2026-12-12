@@ -185,6 +185,6 @@ test('a decided requirement shows the change form with the current decision pick
 
     const page = await agent.get(`/adviser/interns/${internId}/requirements`);
 
-    expect(page.text).toContain('Change decision or remark');
+    expect(page.text).toContain('Change decision');
     expect(page.text).toMatch(/value="APPROVED" checked/);
 });
