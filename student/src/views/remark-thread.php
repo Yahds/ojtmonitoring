@@ -3,6 +3,7 @@
 // expects $threads (from getRemarks), $kind, $itemID and $canWrite (false until the item is sent)
 $thread = $threads[$kind . '-' . $itemID] ?? [];
 $canWrite = $canWrite && $_SESSION['status'] !== 'FINISHED';
+$decisions = ['APPROVED' => ['ok', 'Approved'], 'REJECTED' => ['bad', 'Needs changes'], 'UNSUBMITTED' => ['', 'Unsubmitted']];
 ?>
 <?php if ($thread || $canWrite): ?>
 <div class="thread">
@@ -13,8 +14,9 @@ $canWrite = $canWrite && $_SESSION['status'] !== 'FINISHED';
                     <div class="th-bubble">
                         <div class="th-who">
                             <b><?= e($row['who']) ?></b>
-                            <?php if ($row['decision']): ?>
-                                <span class="th-dec <?= $row['decision'] === 'APPROVED' ? 'ok' : 'bad' ?>"><?= $row['decision'] === 'APPROVED' ? 'Approved' : 'Needs changes' ?></span>
+                            <?php if (isset($decisions[$row['decision']])): ?>
+                                <?php [$tone, $label] = $decisions[$row['decision']]; ?>
+                                <span class="th-dec <?= $tone ?>"><?= $label ?></span>
                             <?php endif; ?>
                         </div>
                         <?php if ($row['body']): ?>

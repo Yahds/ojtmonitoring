@@ -1,5 +1,5 @@
 const { pool } = require('./pool');
-const { addRemark } = require('./remarks');
+const { addRemark, changedSince } = require('./remarks');
 
 async function fetchWeeklyReportsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -17,6 +17,7 @@ async function fetchWeeklyReportsForReview(internID, adviserID) {
             wr.no_work_reason,
             wr.submitted_at > wr.due_at AS late,
             wr.late_letter_path,
+            (SELECT MAX(v.version_no) FROM weeklyreport_versions v WHERE v.reportid = wr.reportid) AS version,
             students.studentName
         FROM weeklyreports wr
         JOIN interns ON wr.internid = interns.internid
@@ -120,11 +121,15 @@ async function fetchWeeklyReportFileForAdviser(reportID, adviserID) {
 
 // excused weeks were decided when they were excused, so they can't be reviewed.
 // the decision is also saved on the newest version, so the history shows who decided what,
-// and added to the remark thread
-async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses) {
+// and added to the remark thread. 'changed' when the version the adviser had open is no longer the newest
+async function updateWeeklyReportReview(reportID, internID, adviserID, decision, remark, fromStatuses, version = null) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
+        if (await changedSince(connection, 'week', internID, reportID, adviserID, version)) {
+            await connection.rollback();
+            return 'changed';
+        }
         const [result] = await connection.query(
             `UPDATE weeklyreports wr
              JOIN interns i ON wr.internid = i.internid

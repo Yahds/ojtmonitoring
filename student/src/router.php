@@ -27,6 +27,7 @@ const ROUTES = [
     'POST /journals'           => 'actions/submit-journal.php',
     'GET /journals/file'       => 'actions/download-journal.php',
     'POST /remarks'            => 'actions/send-remark.php',
+    'POST /unsubmit'           => 'actions/unsubmit.php',
     'GET /supervisor'          => 'pages/supervisor.php',
     'POST /supervisor'         => 'actions/save-supervisor.php',
     'GET /announcements'       => 'pages/announcements.php',

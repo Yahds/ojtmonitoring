@@ -100,12 +100,12 @@ mixin weeklyReport(report)
         a(href=`/adviser/weekly-reports/${report.reportid}/file`)= report.kind === 'NO_WORK' ? 'View proof' : 'View signed report'
     unless report.kind === 'EXCUSED'
       +remarkThread(threads[`week-${report.reportid}`], 'week', report.reportid, report.status !== 'PENDING')
-      +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.remark)
+      +reviewDecision(`/adviser/interns/${internId}/weekly-reports`, 'reportid', report.reportid, report.status, report.remark, report.version)
 
 block content
   +internHeader(intern, 'weekly-reports')
   - const toReview = weeklyReports.filter(report => report.status === 'PENDING')
-  - const sentBack = weeklyReports.filter(report => report.status === 'REJECTED')
+  - const sentBack = weeklyReports.filter(report => report.status === 'REJECTED' || report.status === 'UNSUBMITTED')
   - const done = weeklyReports.filter(report => report.status === 'APPROVED')
 
   h2.section-title Needs your review · #{toReview.length}

@@ -49,6 +49,9 @@ require __DIR__ . '/../views/header.php';
             <?php require __DIR__ . '/../views/requirement-due.php'; ?>
             <p class="meta">
                 Submitted <?= e($requirement->dateSubmitted) ?>
+                <?php if ($requirement->opened): ?>
+                    · Opened by <?= e($adviser) ?>
+                <?php endif; ?>
                 <?php if ($requirement->filePath): ?>
                     · <a href="/student/requirements/file?reqid=<?= (int) $requirement->reqID ?>">View your file</a>
                 <?php endif; ?>
@@ -59,6 +62,9 @@ require __DIR__ . '/../views/header.php';
             <?php $kind = 'requirement'; $itemID = $requirement->reqID; $canWrite = isset($versions[$requirement->reqID]); ?>
             <?php require __DIR__ . '/../views/remark-thread.php'; ?>
             <?php require __DIR__ . '/../views/requirement-history.php'; ?>
+            <?php if (!$requirement->opened): ?>
+                <?php require __DIR__ . '/../views/unsubmit-form.php'; ?>
+            <?php endif; ?>
             <details>
                 <summary class="link-btn">Replace the file or change your note</summary>
                 <?php $buttonLabel = 'Submit again'; ?>

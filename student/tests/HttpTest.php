@@ -228,6 +228,33 @@ class HttpTest extends TestCase
         }
     }
 
+    public function testTheInternCanUnsubmitUntilTheAdviserOpensIt(): void
+    {
+        $before = db()->execute_query("SELECT status, adviser_opened_at FROM internrequirements WHERE internid = 300 AND reqid = 1")->fetch_assoc();
+        $version = (int) db()->execute_query("SELECT COALESCE(MAX(version_no), 0) + 1 FROM requirement_versions WHERE internid = 300 AND reqid = 1")->fetch_row()[0];
+        db()->execute_query("UPDATE internrequirements SET status = 'SUBMITTED', adviser_opened_at = NULL WHERE internid = 300 AND reqid = 1");
+        db()->execute_query("INSERT INTO requirement_versions (internid, reqid, version_no) VALUES (300, 1, ?)", [$version]);
+        try {
+            $this->logIn('2299001', '1234');
+            $page = $this->request('GET', '/requirements')['body'];
+            $this->assertStringContainsString('>Unsubmit</button>', $page);
+
+            $sent = $this->request('POST', '/unsubmit', ['csrf_token' => $this->tokenFrom($page), 'kind' => 'requirement', 'item_id' => 1]);
+
+            $this->assertSame('/student/requirements', $sent['location']);
+            $this->assertSame('PENDING', db()->execute_query("SELECT status FROM internrequirements WHERE internid = 300 AND reqid = 1")->fetch_row()[0]);
+
+            db()->execute_query("UPDATE internrequirements SET status = 'SUBMITTED', adviser_opened_at = NOW() WHERE internid = 300 AND reqid = 1");
+            $page = $this->request('GET', '/requirements')['body'];
+            $this->assertStringNotContainsString('>Unsubmit</button>', $page);
+            $this->assertStringContainsString('Opened by', $page);
+        } finally {
+            db()->execute_query("DELETE FROM item_remarks WHERE internid = 300 AND reqid = 1");
+            db()->execute_query("DELETE FROM requirement_versions WHERE internid = 300 AND reqid = 1 AND version_no = ?", [$version]);
+            db()->execute_query("UPDATE internrequirements SET status = ?, adviser_opened_at = ? WHERE internid = 300 AND reqid = 1", [$before['status'], $before['adviser_opened_at']]);
+        }
+    }
+
     public function testADeployedInternSeesTheWeekToReportAndWhenItIsDue(): void
     {
         $now = $this->anaWithAnOpenWeek();

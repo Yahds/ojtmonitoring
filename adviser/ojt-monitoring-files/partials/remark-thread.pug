@@ -1,5 +1,6 @@
 //- messages on one item, oldest first, and a box to write one. canWrite is false until the intern sends the item
 mixin remarkThread(thread, kind, itemId, canWrite)
+  - const threadDecisions = { APPROVED: ['ok', 'Approved'], REJECTED: ['bad', 'Needs changes'], UNSUBMITTED: ['', 'Unsubmitted'] }
   .thread
     if thread && thread.length
       ol.th-list
@@ -8,8 +9,8 @@ mixin remarkThread(thread, kind, itemId, canWrite)
             .th-bubble
               .th-who
                 b= row.who
-                if row.decision
-                  span.th-dec(class=row.decision === 'APPROVED' ? 'ok' : 'bad')= row.decision === 'APPROVED' ? 'Approved' : 'Needs changes'
+                if threadDecisions[row.decision]
+                  span.th-dec(class=threadDecisions[row.decision][0])= threadDecisions[row.decision][1]
               if row.body
                 p= row.body
             span.th-date= row.created

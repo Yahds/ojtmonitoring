@@ -1,4 +1,7 @@
 <?php
+// a weekly report or journal with one of these can be sent again
+const SEND_AGAIN = ['REJECTED', 'UNSUBMITTED'];
+
 function getWeeklyReports($internID)
 {
     $query = "SELECT w.*, (SELECT COUNT(*) FROM weeklyreport_absences a WHERE a.reportid = w.reportid) AS absences,
@@ -33,8 +36,11 @@ function getDueRules($adviserID): array
 
 function getReportedWeeks($internID): array
 {
-    // a week that needs changes is open again
-    $rows = db()->execute_query("SELECT DISTINCT weeknumber FROM weeklyreports WHERE internid = ? AND status <> 'REJECTED'", [$internID])->fetch_all(MYSQLI_ASSOC);
+    // a week that needs changes or was unsubmitted is open again
+    $rows = db()->execute_query(
+        "SELECT DISTINCT weeknumber FROM weeklyreports WHERE internid = ? AND status NOT IN ('REJECTED', 'UNSUBMITTED')",
+        [$internID]
+    )->fetch_all(MYSQLI_ASSOC);
     return array_map(fn ($row) => (int) $row['weeknumber'], $rows);
 }
 
@@ -58,16 +64,16 @@ function staleWeekMessage($internID, ?array $now, int $shownWeek): ?string
         : 'The week to report changed. Check it below and send again.';
 }
 
-// a week sent again after "needs changes" keeps its row, and the old send stays as a version.
+// a week sent again after "needs changes" or Unsubmit keeps its row, and the old send stays as a version.
 // the first send time stays too, so fixing an on-time report doesn't make it late.
-// null when the week was already sent and isn't waiting for changes (sent twice)
+// null when the week was already sent and can't be sent again (sent twice)
 function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
 {
     $sent = $db->execute_query(
         "SELECT reportid, status FROM weeklyreports WHERE internid = ? AND weeknumber = ? FOR UPDATE",
         [$internID, $week['number']]
     )->fetch_assoc();
-    if ($sent && $sent['status'] !== 'REJECTED') {
+    if ($sent && !in_array($sent['status'], SEND_AGAIN, true)) {
         return null;
     }
     $fields = [$week['start'], $week['due'], $report['kind'], $report['no_work_reason'], $report['hours'], $report['workdescription'],
@@ -83,7 +89,7 @@ function saveWeek(mysqli $db, $internID, array $week, array $report): ?int
     }
     $db->execute_query(
         "UPDATE weeklyreports SET week_start = ?, due_at = ?, kind = ?, no_work_reason = ?, hours = ?, workdescription = ?, supervisor_name = ?,
-                                  file_path = ?, late_letter_path = ?, datesubmitted = ?, status = 'PENDING', remark = NULL
+                                  file_path = ?, late_letter_path = ?, datesubmitted = ?, status = 'PENDING', remark = NULL, adviser_opened_at = NULL
          WHERE reportid = ?",
         [...$fields, $sent['reportid']]
     );

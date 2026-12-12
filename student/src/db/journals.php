@@ -21,7 +21,7 @@ function getMonthlyJournalFile($internID, $journalID)
     return $row ? $row['file_path'] : null;
 }
 
-// false when the month was already sent and isn't waiting for changes.
+// false when the month was already sent and isn't waiting for changes or unsubmitted.
 // a month sent again keeps its row, and the old send stays as a version
 function submitJournal($internID, $monthnumber, $notes, $filePath): bool
 {
@@ -30,13 +30,14 @@ function submitJournal($internID, $monthnumber, $notes, $filePath): bool
             "SELECT journalid, status FROM journals WHERE internid = ? AND monthnumber = ? FOR UPDATE",
             [$internID, $monthnumber]
         )->fetch_assoc();
-        if ($sent && $sent['status'] !== 'REJECTED') {
+        if ($sent && !in_array($sent['status'], SEND_AGAIN, true)) {
             return false;
         }
         if ($sent) {
             $journalID = (int) $sent['journalid'];
             $db->execute_query(
-                "UPDATE journals SET notes = ?, file_path = ?, status = 'PENDING', remark = NULL, datesubmitted = ? WHERE journalid = ?",
+                "UPDATE journals SET notes = ?, file_path = ?, status = 'PENDING', remark = NULL, datesubmitted = ?, adviser_opened_at = NULL
+                 WHERE journalid = ?",
                 [$notes, $filePath, date('Y-m-d'), $journalID]
             );
         } else {

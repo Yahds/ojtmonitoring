@@ -26,6 +26,44 @@ async function addRemark(db, { kind, internID, itemID, adviserID, decision = nul
     );
 }
 
+// the newest version of an item this adviser reviews, with its decision; versionOf takes [internID, itemID, adviserID]
+const NEWEST_VERSION = {
+    requirement: `SELECT v.version_no, v.decision FROM requirement_versions v JOIN interns i ON i.internid = v.internid
+                  WHERE v.internid = ? AND v.reqid = ? AND i.adviserid = ?`,
+    week: `SELECT v.version_no, v.decision FROM weeklyreport_versions v JOIN weeklyreports w ON w.reportid = v.reportid
+           JOIN interns i ON i.internid = w.internid WHERE w.internid = ? AND v.reportid = ? AND i.adviserid = ?`,
+    journal: `SELECT v.version_no, v.decision FROM journal_versions v JOIN journals j ON j.journalid = v.journalid
+              JOIN interns i ON i.internid = j.internid WHERE j.internid = ? AND v.journalid = ? AND i.adviserid = ?`,
+};
+
+// true when the version the adviser had open is no longer the one to decide on:
+// the intern sent a newer one or unsubmitted it. No version (an old form) skips the check
+async function changedSince(db, kind, internID, itemID, adviserID, version) {
+    if (version === null) return false;
+    const [[newest]] = await db.query(`${NEWEST_VERSION[kind]} ORDER BY v.version_no DESC LIMIT 1`, [internID, itemID, adviserID]);
+    return Boolean(newest) && (newest.version_no !== version || newest.decision === 'UNSUBMITTED');
+}
+
+const OPENABLE = {
+    requirement: { table: 'internrequirements', waiting: 'SUBMITTED', id: 'reqid' },
+    week: { table: 'weeklyreports', waiting: 'PENDING', id: 'reportid' },
+    journal: { table: 'journals', waiting: 'PENDING', id: 'journalid' },
+};
+
+// the adviser saw the waiting items on the intern's page, or opened one item's file.
+// after this the intern can't unsubmit them. Give internID, itemID or both
+async function markOpened(kind, adviserID, { internID = null, itemID = null }) {
+    if (internID === null && itemID === null) return;
+    const { table, waiting, id } = OPENABLE[kind];
+    await pool.query(
+        `UPDATE ${table} t JOIN interns i ON i.internid = t.internid
+         SET t.adviser_opened_at = NOW()
+         WHERE i.adviserid = ? AND t.status = ? AND t.adviser_opened_at IS NULL
+           AND (? IS NULL OR t.internid = ?) AND (? IS NULL OR t.${id} = ?)`,
+        [adviserID, waiting, internID, internID, itemID, itemID]
+    );
+}
+
 // a message without a decision; false when the intern isn't this adviser's or the item was never sent
 async function addAdviserMessage(kind, internID, itemID, adviserID, body) {
     if (!ITEM_COLUMNS[kind]) return false;
@@ -62,4 +100,4 @@ async function fetchRemarks(internID, adviserID) {
     return threads;
 }
 
-module.exports = { MESSAGE_MAX, addRemark, addAdviserMessage, fetchRemarks };
+module.exports = { MESSAGE_MAX, addRemark, addAdviserMessage, fetchRemarks, changedSince, markOpened };

@@ -1,5 +1,5 @@
 const { pool } = require('./pool');
-const { addRemark } = require('./remarks');
+const { addRemark, changedSince } = require('./remarks');
 
 async function fetchJournalsForReview(internID, adviserID) {
     const [rows] = await pool.query(`
@@ -11,6 +11,7 @@ async function fetchJournalsForReview(internID, adviserID) {
             j.status,
             j.remark,
             j.datesubmitted,
+            (SELECT MAX(v.version_no) FROM journal_versions v WHERE v.journalid = j.journalid) AS version,
             students.studentName
         FROM journals j
         JOIN interns ON j.internid = interns.internid
@@ -31,11 +32,16 @@ async function fetchJournalFileForAdviser(journalID, adviserID) {
     return rows[0] ? rows[0].file_path : null;
 }
 
-// the decision is also saved on the newest version and added to the remark thread
-async function updateJournalReview(journalID, internID, adviserID, decision, remark, fromStatuses) {
+// the decision is also saved on the newest version and added to the remark thread.
+// 'changed' when the version the adviser had open is no longer the newest
+async function updateJournalReview(journalID, internID, adviserID, decision, remark, fromStatuses, version = null) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
+        if (await changedSince(connection, 'journal', internID, journalID, adviserID, version)) {
+            await connection.rollback();
+            return 'changed';
+        }
         const [result] = await connection.query(
             `UPDATE journals j
              JOIN interns i ON j.internid = i.internid

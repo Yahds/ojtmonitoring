@@ -1,7 +1,7 @@
 <?php
 // earlier versions of one requirement; expects $requirement and $versions (from getRequirementVersions)
 $earlier = array_slice($versions[$requirement->reqID] ?? [], 1);
-$labels = ['APPROVED' => 'Approved', 'REJECTED' => 'Needs changes'];
+$labels = ['APPROVED' => 'Approved', 'REJECTED' => 'Needs changes', 'UNSUBMITTED' => 'Unsubmitted'];
 ?>
 <?php if ($earlier): ?>
     <details>

@@ -26,7 +26,9 @@ class StudentDataTest extends TestCase
     protected function tearDown(): void
     {
         $this->db->query("DELETE FROM requirement_versions WHERE versionid > " . $this->lastVersionBeforeTest);
-        $this->db->query("UPDATE internrequirements SET status = 'PENDING', datesubmitted = NULL, intern_remarks = NULL, file_path = NULL, remarks = NULL, due_date = NULL
+        $this->db->query("DELETE FROM item_remarks WHERE internid = " . self::JOSE . " AND reqid = " . self::APPLICATION_LETTER);
+        $this->db->query("UPDATE internrequirements SET status = 'PENDING', datesubmitted = NULL, intern_remarks = NULL, file_path = NULL, remarks = NULL, due_date = NULL,
+                                 adviser_opened_at = NULL
                           WHERE internid = " . self::JOSE . " AND reqid = " . self::APPLICATION_LETTER);
         $this->db->query("DELETE FROM weeklyreports WHERE internid = " . self::JOSE);
         $this->db->query("DELETE FROM journals WHERE internid = " . self::JOSE);
@@ -245,6 +247,43 @@ class StudentDataTest extends TestCase
         $this->assertCount(1, $thread);
         $this->assertSame(['You', true, null, 'I sent it'], [$thread[0]['who'], $thread[0]['mine'], $thread[0]['decision'], $thread[0]['body']]);
         $this->assertEquals(1, $this->db->query("SELECT version_no FROM item_remarks WHERE journalid = $journalID")->fetch_row()[0]);
+    }
+
+    public function testUnsubmitTakesBackOnlyTheInternsOwnUnopenedItem(): void
+    {
+        submitRequirement(self::JOSE, self::APPLICATION_LETTER, 'wrong file', null);
+
+        $this->assertNull(unsubmitItem(self::JOSE, 'requirement', self::APPLICATION_LETTER));
+        $row = $this->db->query("SELECT status FROM internrequirements WHERE internid = " . self::JOSE . " AND reqid = " . self::APPLICATION_LETTER)->fetch_assoc();
+        $version = $this->db->query("SELECT decision FROM requirement_versions WHERE internid = " . self::JOSE . " AND reqid = " . self::APPLICATION_LETTER . " ORDER BY version_no DESC LIMIT 1")->fetch_assoc();
+        $this->assertSame('PENDING', $row['status']);
+        $this->assertSame('UNSUBMITTED', $version['decision']);
+        $thread = getRemarks(self::JOSE)['requirement-' . self::APPLICATION_LETTER];
+        $this->assertSame(['You', 'UNSUBMITTED'], [$thread[0]['who'], $thread[0]['decision']]);
+        $this->assertNotNull(unsubmitItem(self::JOSE, 'requirement', self::APPLICATION_LETTER), 'nothing is waiting any more');
+
+        submitJournal(self::JOSE, 1, 'notes', 'test-unsubmit.pdf');
+        $journalID = (int) $this->db->query("SELECT journalid FROM journals WHERE internid = " . self::JOSE)->fetch_row()[0];
+        $this->assertNotNull(unsubmitItem(self::MARIA, 'journal', $journalID), 'not her journal');
+        $this->assertNotNull(unsubmitItem(self::JOSE, 'constructor', $journalID), 'unknown kind');
+        $this->db->query("UPDATE journals SET adviser_opened_at = NOW() WHERE journalid = $journalID");
+        $this->assertSame('Your adviser already opened it, so you can no longer unsubmit it.', unsubmitItem(self::JOSE, 'journal', $journalID));
+        $this->assertSame('PENDING', $this->db->query("SELECT status FROM journals WHERE journalid = $journalID")->fetch_row()[0]);
+    }
+
+    public function testAnUnsubmittedWeekIsOpenAgainAndCanBeSentAsANewUnopenedVersion(): void
+    {
+        $reportID = submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'first', 'Joel Bautista', null);
+        $this->assertNull(unsubmitItem(self::JOSE, 'week', $reportID));
+        $this->assertNotContains(3, getReportedWeeks(self::JOSE));
+
+        $this->db->query("UPDATE weeklyreports SET adviser_opened_at = NOW() WHERE reportid = $reportID");
+        $this->assertSame($reportID, submitWeeklyReport(self::JOSE, self::WEEK_3, [], 'fixed', 'Joel Bautista', null));
+
+        $row = $this->db->query("SELECT status, adviser_opened_at, workdescription FROM weeklyreports WHERE reportid = $reportID")->fetch_assoc();
+        $this->assertSame(['PENDING', null, 'fixed'], [$row['status'], $row['adviser_opened_at'], $row['workdescription']]);
+        $versions = $this->db->query("SELECT version_no, decision FROM weeklyreport_versions WHERE reportid = $reportID ORDER BY version_no")->fetch_all(MYSQLI_ASSOC);
+        $this->assertEquals([['version_no' => 1, 'decision' => 'UNSUBMITTED'], ['version_no' => 2, 'decision' => null]], $versions);
     }
 
     public function testTheDatabaseRefusesASecondReportForTheSameWeek(): void

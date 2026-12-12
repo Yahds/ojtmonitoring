@@ -41,6 +41,7 @@ mixin requirement(req)
         form.form(action=`/adviser/interns/${internId}/requirements/change` method='POST')
           input(type='hidden' name='csrf_token' value=csrfToken)
           input(type='hidden' name='reqid' value=req.reqid)
+          input(type='hidden' name='version' value=req.versions)
           fieldset.field
             legend.label Decision
             label.check-row
@@ -59,6 +60,7 @@ mixin requirement(req)
       form.form(action=`/adviser/interns/${internId}/requirements` method='POST')
         input(type='hidden' name='csrf_token' value=csrfToken)
         input(type='hidden' name='reqid' value=req.reqid)
+        input(type='hidden' name='version' value=req.versions)
         .field
           label(for=`remarks-${req.reqid}`) Your remark
           textarea.input(id=`remarks-${req.reqid}` name='remarks' rows='2' maxlength='200')
